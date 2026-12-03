@@ -1,0 +1,17 @@
+[Unit]
+Description=NIHILIST marketplace
+After=network.target
+
+[Service]
+EnvironmentFile=/opt/nihilist/marketplace.env
+ExecStart=/opt/nihilist/marketplace
+WorkingDirectory=/opt/nihilist
+Restart=always
+RestartSec=1
+MemoryMax=192M
+MemorySwapMax=0
+NoNewPrivileges=true
+LimitNOFILE=1024
+
+[Install]
+WantedBy=multi-user.target

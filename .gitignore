@@ -1,0 +1,7 @@
+/target
+/market/target
+*.db
+*.db-wal
+*.db-shm
+.env
+.DS_Store

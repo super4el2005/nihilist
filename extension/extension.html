@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NIHILIST</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #fff;
+    --fg: #111;
+    --muted: #5c5c5c;
+    --line: #111;
+    --accent: #d6ff3f;
+    --accent-fg: #111;
+    --card: #f4f4f4;
+    --shadow: 0 10px 24px rgba(0,0,0,.12);
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #070707;
+    --fg: #f5f5f5;
+    --muted: #b5b5b5;
+    --line: #2a2a2a;
+    --accent: #2f6bff;
+    --accent-fg: #fff;
+    --card: #141414;
+    --shadow: 0 10px 24px rgba(0,0,0,.45);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    width: 380px;
+    min-height: 560px;
+    background: var(--bg);
+    color: var(--fg);
+    font: 14px/1.35 "Avenir Next", "Segoe UI", sans-serif;
+  }
+  header, main { padding: 14px 14px 0; }
+  header { display: flex; align-items: center; justify-content: space-between; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-style: italic; letter-spacing: -.04em; }
+  .brand svg { display: block; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  .icon {
+    width: 34px; height: 34px; border: 2px solid var(--line); background: transparent; border-radius: 10px; cursor: pointer;
+  }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
+  .tabs button, .wide, .row button, .ghost {
+    border: 2px solid var(--line); background: transparent; border-radius: 12px; padding: 10px 12px; cursor: pointer; font-weight: 750;
+  }
+  .tabs button.on, .wide, .primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+  .platform, .field, textarea, select, input[type="number"], input[type="text"] {
+    width: 100%; border: 2px solid var(--line); background: var(--card); border-radius: 12px; padding: 10px 12px;
+  }
+  .host { color: var(--muted); font-size: 12px; margin: -6px 0 10px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  .list { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; max-height: 220px; overflow: auto; }
+  .item, .preview {
+    border: 2px solid var(--line); border-radius: 16px; padding: 10px 12px; background: var(--card); text-align: left; cursor: pointer;
+  }
+  .item small, .preview small { display: block; color: var(--muted); }
+  .item.on { background: var(--accent); color: var(--accent-fg); }
+  .item.on small { color: inherit; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .preview {
+    margin-top: 12px; min-height: 92px; background:
+      radial-gradient(circle at 20% 20%, var(--accent), transparent 40%),
+      linear-gradient(160deg, #1b1b1b, #3a3a3a);
+    color: white; cursor: default;
+  }
+  .preview b { font-size: 18px; }
+  textarea { min-height: 72px; resize: vertical; }
+  .menu { margin-top: 8px; border: 2px solid var(--line); border-radius: 12px; padding: 8px; display: none; }
+  .menu.open { display: grid; gap: 8px; }
+  .login-only, .app { display: none; }
+  body[data-auth="0"] .login-only, body[data-auth="1"] .app { display: block; }
+  .status { min-height: 18px; color: var(--muted); font-size: 12px; margin: 8px 0 14px; }
+  a { color: inherit; }
+</style>
+</head>
+<body data-auth="0">
+<header>
+  <div class="brand">
+    <svg width="28" height="22" viewBox="0 0 36 28" aria-hidden="true"><path fill="currentColor" d="M2 26 12 2h6L8 26zm12 0L26 2h6L20 26z"/></svg>
+    NIHILIST
+  </div>
+  <button class="icon" id="gear" type="button" aria-label="settings">⚙</button>
+</header>
+<main>
+  <div class="menu" id="menu">
+    <button type="button" id="theme"></button>
+    <button type="button" id="lang"></button>
+  </div>
+  <section class="login-only">
+    <p id="login-copy"></p>
+    <button class="wide" id="login" type="button"></button>
+  </section>
+  <section class="app">
+    <div class="tabs">
+      <button type="button" id="tab-mine" class="on"></button>
+      <button type="button" id="tab-market"></button>
+    </div>
+    <select id="platform"></select>
+    <div class="host" id="current-host"></div>
+    <div class="list" id="list"></div>
+    <button class="wide" id="create" type="button"></button>
+    <form id="editor" hidden>
+      <label id="name-label"></label>
+      <input id="name" type="text" maxlength="80">
+      <label>CSS</label>
+      <textarea id="css"></textarea>
+      <div class="row">
+        <button class="primary" id="save" type="button"></button>
+        <button type="button" id="code"></button>
+      </div>
+    </form>
+    <div class="row">
+      <button type="button" id="import"></button>
+      <button type="button" id="prompt"></button>
+    </div>
+    <input id="file" type="file" accept="application/json,.json" hidden>
+    <label id="port-label"></label>
+    <input id="port" type="number" min="1" max="65535" value="3920">
+    <button class="wide" id="mcp" type="button" style="margin-top:8px"></button>
+    <div class="preview"><small id="preview-kicker"></small><b id="preview-name">NIHILIST</b></div>
+    <p><a id="catalog" href="https://nihilist.site/ru" target="_blank" rel="noreferrer"></a></p>
+  </section>
+  <p class="status" id="status"></p>
+</main>
+<script>
+const SITE = "https://nihilist.site";
+const BRIDGE_URL = "https://github.com/super4el2005/nihilist/releases/latest/download/bridge.rs";
+const I18N = {
+  ru: {
+    loginCopy: "Войдите через Яндекс, чтобы ставить пресеты и сохранять свои.",
+    login: "Войти через Яндекс",
+    mine: "Мои пресеты",
+    market: "Маркетплейс",
+    create: "+ Создать пресет",
+    import: "Импорт JSON",
+    prompt: "Скопировать промпт",
+    mcp: "Подключить MCP",
+    mcpOn: "MCP подключен",
+    save: "Сохранить",
+    code: "Посмотреть код",
+    port: "Порт bridge",
+    catalog: "Весь каталог",
+    theme: "Тёмная тема",
+    themeBack: "Светлая тема",
+    lang: "English",
+    name: "Название",
+    empty: "Пресеты появятся здесь.",
+    applied: "Пресет включен на этой вкладке.",
+    copied: "Промпт скопирован.",
+    saved: "Пресет сохранен.",
+    needName: "Нужно название.",
+    host: "Сайт"
+  },
+  en: {
+    loginCopy: "Sign in with Yandex to apply presets and save your own.",
+    login: "Sign in with Yandex",
+    mine: "My presets",
+    market: "Marketplace",
+    create: "+ Create preset",
+    import: "Import JSON",
+    prompt: "Copy prompt",
+    mcp: "Connect MCP",
+    mcpOn: "MCP connected",
+    save: "Save",
+    code: "View code",
+    port: "Bridge port",
+    catalog: "Full catalog",
+    theme: "Dark theme",
+    themeBack: "Light theme",
+    lang: "Русский",
+    name: "Name",
+    empty: "Presets will show up here.",
+    applied: "Preset is on for this tab.",
+    copied: "Prompt copied.",
+    saved: "Preset saved.",
+    needName: "Name is required.",
+    host: "Site"
+  }
+};
+const PLATFORMS = [
+  ["", "Все"],
+  ["music.yandex.ru", "Я.Музыка"],
+  ["vk.com", "VK"],
+  ["open.spotify.com", "Spotify"],
+  ["web.telegram.org", "Telegram"],
+  ["www.youtube.com", "YouTube"],
+  ["*", "Любой сайт"]
+];
+let lang = "ru";
+let theme = "light";
+let tab = "mine";
+let user = null;
+let presets = [];
+let currentHost = "";
+
+const $ = (id) => document.getElementById(id);
+const text = (key) => (I18N[lang] || I18N.ru)[key];
+
+function promptText(port) {
+  const ru = lang !== "en";
+  const head = ru
+    ? "Ты подключаешь NIHILIST bridge и делаешь пресет, который полностью заменяет фронтенд открытого сайта."
+    : "You connect the NIHILIST bridge and build a preset that fully replaces the open site's frontend.";
+  const steps = ru
+    ? [
+        "Скачай один файл: " + BRIDGE_URL,
+        "Собери без Cargo: rustc --edition 2021 bridge.rs -C opt-level=3 -o bridge",
+        "Запусти ./bridge --port " + port + " и подключи его как MCP-сервер по stdio.",
+        "Если порт занят, сам займи свободный порт на 127.0.0.1, запусти bridge на нём и напиши человеку, какой номер вписать в расширение перед «Подключить MCP».",
+        "Дождись, пока человек нажмёт «Подключить MCP» на этом порту.",
+        "Вызови snapshot. По стилям и дереву страницы собери css, который заменяет внешний вид. Для полной замены поставь replaceStyles: true.",
+        "Вызови apply, проверь, что страница изменилась, затем save_preset с именем, host открытой вкладки и public: true."
+      ]
+    : [
+        "Download one file: " + BRIDGE_URL,
+        "Build it without Cargo: rustc --edition 2021 bridge.rs -C opt-level=3 -o bridge",
+        "Run ./bridge --port " + port + " and connect it as an MCP stdio server.",
+        "If that port is busy, bind a free port on 127.0.0.1 yourself, start the bridge there, and tell the person which number to type in the extension before Connect MCP.",
+        "Wait until the person presses Connect MCP on that port.",
+        "Call snapshot. From the styles and outline, write CSS that replaces the look. For a full replacement set replaceStyles: true.",
+        "Call apply, check the page changed, then save_preset with a name, the open tab host, and public: true."
+      ];
+  return head + "\n" + steps.map((line, i) => (i + 1) + ". " + line).join("\n");
+}
+
+function paint() {
+  document.documentElement.lang = lang;
+  document.documentElement.dataset.theme = theme;
+  document.body.dataset.auth = user ? "1" : "0";
+  $("login-copy").textContent = text("loginCopy");
+  $("login").textContent = text("login");
+  $("tab-mine").textContent = text("mine");
+  $("tab-market").textContent = text("market");
+  $("tab-mine").className = tab === "mine" ? "on" : "";
+  $("tab-market").className = tab === "market" ? "on" : "";
+  $("create").textContent = text("create");
+  $("import").textContent = text("import");
+  $("prompt").textContent = text("prompt");
+  $("save").textContent = text("save");
+  $("code").textContent = text("code");
+  $("port-label").textContent = text("port");
+  $("name-label").textContent = text("name");
+  $("catalog").textContent = text("catalog");
+  $("catalog").href = SITE + "/" + lang;
+  $("theme").textContent = theme === "dark" ? text("themeBack") : text("theme");
+  $("lang").textContent = text("lang");
+  $("current-host").textContent = currentHost ? text("host") + ": " + currentHost : "";
+  $("mcp").textContent = text("mcp");
+  const select = $("platform");
+  const prev = select.value;
+  select.replaceChildren();
+  for (const [value, label] of PLATFORMS) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = lang === "en" && value === "" ? "All" : lang === "en" && value === "*" ? "Any site" : label;
+    select.appendChild(option);
+  }
+  select.value = prev;
+}
+
+function status(message) { $("status").textContent = message || ""; }
+
+async function api(path, options) {
+  const res = await fetch(SITE + path, Object.assign({ credentials: "include", headers: { "x-nihilist": "1" } }, options || {}));
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+async function refresh() {
+  try {
+    const me = await api("/api/me");
+    user = me.user;
+  } catch (e) {
+    user = null;
+  }
+  paint();
+  if (user) await loadPresets();
+}
+
+async function loadPresets() {
+  const platform = $("platform").value;
+  const query = tab === "mine" ? "/api/presets?mine=1" : "/api/presets?host=" + encodeURIComponent(platform);
+  try {
+    const data = await api(query);
+    presets = data.presets || [];
+  } catch (e) {
+    presets = [];
+    status(e.message);
+  }
+  const list = $("list");
+  list.replaceChildren();
+  if (!presets.length) {
+    const empty = document.createElement("div");
+    empty.className = "item";
+    empty.textContent = text("empty");
+    list.appendChild(empty);
+    return;
+  }
+  for (const preset of presets) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "item";
+    const title = document.createElement("b");
+    title.textContent = preset.name;
+    const meta = document.createElement("small");
+    meta.textContent = preset.host;
+    button.append(title, meta);
+    button.onclick = () => activate(preset);
+    list.appendChild(button);
+  }
+}
+
+async function activate(card) {
+  const full = await api("/api/presets/" + card.id);
+  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!activeTab || !activeTab.id || !/^https?:/.test(activeTab.url || "")) {
+    status(text("applied"));
+    return;
+  }
+  const host = new URL(activeTab.url).hostname;
+  if (host === "nihilist.site" || host === "www.nihilist.site") return;
+  const stored = await chrome.storage.local.get(["presets", "active"]);
+  const bag = stored.presets || {};
+  const active = stored.active || {};
+  bag[String(full.id)] = full;
+  active[host] = String(full.id);
+  await chrome.storage.local.set({ presets: bag, active });
+  try { await chrome.tabs.sendMessage(activeTab.id, { op: "apply", preset: full }); } catch (e) {}
+  $("preview-name").textContent = full.name;
+  status(text("applied"));
+}
+
+async function boot() {
+  const stored = await chrome.storage.local.get(["lang", "theme", "bridgePort", "bridgeUp"]);
+  lang = stored.lang || (((navigator.language || "").toLowerCase().startsWith("en")) ? "en" : "ru");
+  theme = stored.theme || "light";
+  $("port").value = stored.bridgePort || 3920;
+  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (activeTab && activeTab.url && /^https?:/.test(activeTab.url)) currentHost = new URL(activeTab.url).hostname;
+  paint();
+  if (stored.bridgeUp) status(text("mcpOn"));
+  await refresh();
+}
+
+$("gear").onclick = () => $("menu").classList.toggle("open");
+$("theme").onclick = async () => {
+  theme = theme === "dark" ? "light" : "dark";
+  await chrome.storage.local.set({ theme });
+  paint();
+};
+$("lang").onclick = async () => {
+  lang = lang === "en" ? "ru" : "en";
+  await chrome.storage.local.set({ lang });
+  paint();
+  if (user) await loadPresets();
+};
+$("login").onclick = () => chrome.tabs.create({ url: SITE + "/" + lang + "/login" });
+$("tab-mine").onclick = async () => { tab = "mine"; paint(); await loadPresets(); };
+$("tab-market").onclick = async () => { tab = "market"; paint(); await loadPresets(); };
+$("platform").onchange = () => user && loadPresets();
+$("create").onclick = () => { $("editor").hidden = !$("editor").hidden; };
+$("save").onclick = async () => {
+  const name = $("name").value.trim();
+  if (!name) { status(text("needName")); return; }
+  try {
+    await api("/api/presets", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-nihilist": "1" },
+      body: JSON.stringify({
+        name,
+        host: currentHost || "*",
+        css: $("css").value,
+        replaceStyles: true,
+        public: true
+      })
+    });
+    status(text("saved"));
+    tab = "mine";
+    paint();
+    await loadPresets();
+  } catch (e) { status(e.message); }
+};
+$("code").onclick = async () => {
+  if (!presets[0]) return;
+  const full = await api("/api/presets/" + presets[0].id);
+  $("css").value = full.css || "";
+  $("name").value = full.name || "";
+  $("editor").hidden = false;
+};
+$("import").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const file = $("file").files && $("file").files[0];
+  if (!file) return;
+  try {
+    const body = JSON.parse(await file.text());
+    await api("/api/presets", { method: "POST", headers: { "content-type": "application/json", "x-nihilist": "1" }, body: JSON.stringify(body) });
+    status(text("saved"));
+    await loadPresets();
+  } catch (e) { status(e.message); }
+};
+$("prompt").onclick = async () => {
+  const port = Number($("port").value) || 3920;
+  await navigator.clipboard.writeText(promptText(port));
+  status(text("copied"));
+};
+$("mcp").onclick = async () => {
+  const port = Number($("port").value) || 3920;
+  await chrome.storage.local.set({ bridgePort: port });
+  status(text("mcpOn") + " :" + port);
+};
+$("port").onchange = () => chrome.storage.local.set({ bridgePort: Number($("port").value) || 3920 });
+boot();
+</script>
+</body>
+</html>
