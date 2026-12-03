@@ -36,46 +36,46 @@
     color: var(--fg);
     font: 14px/1.35 "Avenir Next", "Segoe UI", sans-serif;
   }
-  header, main { padding: 14px 14px 0; }
+  header, main { padding: 12px 14px 0; }
   header { display: flex; align-items: center; justify-content: space-between; }
-  .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-style: italic; letter-spacing: -.04em; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-style: italic; letter-spacing: -.04em; font-size: 18px; }
   .brand svg { display: block; }
   button, select, input, textarea { font: inherit; color: inherit; }
   .icon {
-    width: 34px; height: 34px; border: 2px solid var(--line); background: transparent; border-radius: 10px; cursor: pointer;
+    width: 36px; height: 36px; border: 2px solid var(--line); background: var(--bg); border-radius: 12px; cursor: pointer;
   }
-  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
-  .tabs button, .wide, .row button, .ghost {
-    border: 2px solid var(--line); background: transparent; border-radius: 12px; padding: 10px 12px; cursor: pointer; font-weight: 750;
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; margin: 12px 0 10px; }
+  .tabs button { border: 0; background: transparent; padding: 10px 8px; cursor: pointer; font-weight: 800; }
+  .tabs button.on { background: var(--accent); color: var(--accent-fg); transform: skewX(-10deg); border-radius: 4px; }
+  .wide, .row button {
+    border: 2px solid var(--line); background: var(--bg); border-radius: 12px; padding: 11px 12px; cursor: pointer; font-weight: 800;
   }
-  .tabs button.on, .wide, .primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
-  .platform, .field, textarea, select, input[type="number"], input[type="text"] {
+  .wide, .primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; width: 100%; }
+  #import { border: 0; background: transparent; color: var(--muted); font-weight: 650; width: 100%; margin-top: 4px; }
+  select, textarea, input[type="number"], input[type="text"] {
     width: 100%; border: 2px solid var(--line); background: var(--card); border-radius: 12px; padding: 10px 12px;
   }
-  .host { color: var(--muted); font-size: 12px; margin: -6px 0 10px; }
+  .host { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
   label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
-  .list { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; max-height: 220px; overflow: auto; }
-  .item, .preview {
-    border: 2px solid var(--line); border-radius: 16px; padding: 10px 12px; background: var(--card); text-align: left; cursor: pointer;
+  .list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; max-height: 210px; overflow: auto; }
+  .item {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 10px 4px; background: transparent; text-align: left; cursor: pointer; font-weight: 750;
   }
-  .item small, .preview small { display: block; color: var(--muted); }
-  .item.on { background: var(--accent); color: var(--accent-fg); }
-  .item.on small { color: inherit; }
+  .item small { display: block; color: var(--muted); font-weight: 500; }
+  .item .mark { color: var(--muted); }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-  .preview {
-    margin-top: 12px; min-height: 92px; background:
-      radial-gradient(circle at 20% 20%, var(--accent), transparent 40%),
-      linear-gradient(160deg, #1b1b1b, #3a3a3a);
-    color: white; cursor: default;
-  }
-  .preview b { font-size: 18px; }
+  .preview { margin-top: 12px; border-radius: 18px; overflow: hidden; background: #111; color: #fff; min-height: 120px; position: relative; }
+  .preview .face { width: 100%; height: 92px; border: 0; display: block; background: #111; }
+  .preview b { display: block; padding: 8px 12px 10px; font-size: 16px; }
   textarea { min-height: 72px; resize: vertical; }
   .menu { margin-top: 8px; border: 2px solid var(--line); border-radius: 12px; padding: 8px; display: none; }
   .menu.open { display: grid; gap: 8px; }
   .login-only, .app { display: none; }
   body[data-auth="0"] .login-only, body[data-auth="1"] .app { display: block; }
   .status { min-height: 18px; color: var(--muted); font-size: 12px; margin: 8px 0 14px; }
-  a { color: inherit; }
+  a { color: inherit; font-weight: 750; }
+  #catalog { display: inline-block; margin: 8px 0 12px; }
 </style>
 </head>
 <body data-auth="0">
@@ -90,6 +90,8 @@
   <div class="menu" id="menu">
     <button type="button" id="theme"></button>
     <button type="button" id="lang"></button>
+    <label id="port-label"></label>
+    <input id="port" type="number" min="1" max="65535" value="3920">
   </div>
   <section class="login-only">
     <p id="login-copy"></p>
@@ -119,10 +121,8 @@
       <button type="button" id="prompt"></button>
     </div>
     <input id="file" type="file" accept="application/json,.json" hidden>
-    <label id="port-label"></label>
-    <input id="port" type="number" min="1" max="65535" value="3920">
     <button class="wide" id="mcp" type="button" style="margin-top:8px"></button>
-    <div class="preview"><small id="preview-kicker"></small><b id="preview-name">NIHILIST</b></div>
+    <div class="preview" id="preview" hidden><iframe class="face" id="preview-face" sandbox="allow-same-origin" title=""></iframe><b id="preview-name"></b></div>
     <p><a id="catalog" href="https://nihilist.site/ru" target="_blank" rel="noreferrer"></a></p>
   </section>
   <p class="status" id="status"></p>
@@ -149,6 +149,7 @@ const I18N = {
     themeBack: "Светлая тема",
     lang: "English",
     name: "Название",
+    original: "Оригинал",
     empty: "Пресеты появятся здесь.",
     applied: "Пресет включен на этой вкладке.",
     copied: "Промпт скопирован.",
@@ -174,6 +175,7 @@ const I18N = {
     themeBack: "Light theme",
     lang: "Русский",
     name: "Name",
+    original: "Original",
     empty: "Presets will show up here.",
     applied: "Preset is on for this tab.",
     copied: "Prompt copied.",
@@ -295,6 +297,12 @@ async function loadPresets() {
   }
   const list = $("list");
   list.replaceChildren();
+  const original = document.createElement("button");
+  original.type = "button";
+  original.className = "item";
+  original.textContent = text("original");
+  original.onclick = () => restoreOriginal();
+  list.appendChild(original);
   if (!presets.length) {
     const empty = document.createElement("div");
     empty.className = "item";
@@ -306,14 +314,32 @@ async function loadPresets() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "item";
-    const title = document.createElement("b");
+    const title = document.createElement("span");
     title.textContent = preset.name;
-    const meta = document.createElement("small");
-    meta.textContent = preset.host;
-    button.append(title, meta);
+    const mark = document.createElement("span");
+    mark.className = "mark";
+    mark.textContent = "▾";
+    button.append(title, mark);
     button.onclick = () => activate(preset);
     list.appendChild(button);
   }
+}
+
+function stageDoc(css) {
+  return "<!doctype html><html><head><meta charset=\"utf-8\"><style>" +
+    "html,body{margin:0;height:100%;background:#111;color:#fff;font:12px system-ui}body{height:100%;display:grid;grid-template-rows:22px 1fr 24px}header,footer{display:flex;gap:6px;align-items:center;padding:0 8px}main{display:grid;grid-template-columns:1.4fr .6fr}img{width:100%;height:100%;object-fit:cover}aside i{display:block;height:10px;margin:6px;background:currentColor;opacity:.2}" +
+    "</style><style>" + String(css || "").replace(/</g, "") + "</style></head><body><header><b></b></header><main><img alt=\"\" src=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 50'%3E%3Crect width='80' height='50' fill='%23555'/%3E%3Cpath d='M0 50 24 16 44 32 64 12 80 28 80 50Z' fill='%23ccc'/%3E%3C/svg%3E\"><aside><i></i><i></i><i></i></aside></main><footer><button></button></footer></body></html>";
+}
+
+async function restoreOriginal() {
+  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!activeTab || !activeTab.id || !/^https?:/.test(activeTab.url || "")) return;
+  const host = new URL(activeTab.url).hostname;
+  const stored = await chrome.storage.local.get(["active"]);
+  const active = stored.active || {};
+  delete active[host];
+  await chrome.storage.local.set({ active });
+  await chrome.tabs.reload(activeTab.id);
 }
 
 async function activate(card) {
@@ -332,7 +358,9 @@ async function activate(card) {
   active[host] = String(full.id);
   await chrome.storage.local.set({ presets: bag, active });
   try { await chrome.tabs.sendMessage(activeTab.id, { op: "apply", preset: full }); } catch (e) {}
+  $("preview").hidden = false;
   $("preview-name").textContent = full.name;
+  $("preview-face").srcdoc = stageDoc(full.css);
   status(text("applied"));
 }
 

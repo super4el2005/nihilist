@@ -70,6 +70,7 @@ struct Card {
     description: String,
     public: bool,
     author: String,
+    css: String,
 }
 
 #[derive(Serialize)]
@@ -337,7 +338,7 @@ async fn catalog(State(app): State<App>, Path(lang): Path<String>, Query(q): Que
             return res;
         }
     }
-    let cards = match app.db(|conn| list_public(conn, platform, &search)) {
+    let cards = match app.db(|conn| list_showcase(conn, platform, &search)) {
         Ok(cards) => cards,
         Err(err) => return server_err(err),
     };
@@ -755,6 +756,7 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
   </nav>
   <form class="search" data-spa action="/{lang}" method="get">
     <input type="search" name="q" placeholder="{search}" aria-label="{search}">
+    <button type="submit" aria-label="{search}">{search_ico}</button>
   </form>
   <a class="icon" href="/{lang}/theme?theme={next_theme}&amp;back=/{lang}" aria-label="{theme_label}">{moon}</a>
   <a class="lang" href="/{other}">{other_label}</a>
@@ -774,6 +776,7 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
         catalog = t(lang, "catalog"),
         my = t(lang, "my"),
         search = t(lang, "search"),
+        search_ico = SEARCH,
         next_theme = next_theme,
         theme_label = t(lang, "theme"),
         moon = MOON,
@@ -786,75 +789,73 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
 }
 
 fn render_catalog(lang: &str, q: &str, platform: &str, cards: &[Card]) -> String {
+    let _ = q;
     let mut platforms = String::new();
-    for (id, label) in [
-        ("*", t(lang, "all")),
-        ("music.yandex.ru", "Я.Музыка"),
-        ("vk.com", "VK"),
-        ("open.spotify.com", "Spotify"),
-        ("web.telegram.org", "Telegram"),
-        ("www.youtube.com", "YouTube"),
+    for (id, label, icon) in [
+        ("*", t(lang, "all"), ICO_ALL),
+        ("music.yandex.ru", "Я.Музыка", ICO_MUSIC),
+        ("vk.com", "VK", ICO_VK),
+        ("open.spotify.com", "Spotify", ICO_SPOTIFY),
+        ("web.telegram.org", "Telegram", ICO_TELEGRAM),
+        ("www.youtube.com", "YouTube", ICO_YOUTUBE),
     ] {
         let on = if platform == id { " on" } else { "" };
         platforms.push_str(&format!(
-            "<a class=\"plat{on}\" href=\"/{lang}?platform={id}\" data-spa>{label}</a>",
+            "<a class=\"plat{on}\" href=\"/{lang}?platform={id}\" data-spa><i>{icon}</i><span>{label}</span></a>",
             on = on,
             lang = lang,
             id = id,
+            icon = icon,
             label = label,
         ));
     }
-    let featured_names = ["Пресет Никиты", "Кинотеатр", "Graphite", "Фокус", "Монохром"];
-    let tones = ["gold", "red", "blue", "green", "violet"];
+    let open = t(lang, "open");
     let mut hero = String::from("<div class=\"hero\">");
-    if q.is_empty() {
-        for (i, name) in featured_names.iter().enumerate() {
-            if let Some(card) = cards.iter().find(|card| card.name == *name) {
-                hero.push_str(&format!(
-                    "<a class=\"shot {tone}\" href=\"/{lang}/preset/{id}\" data-spa><div class=\"shot-ui\"><div class=\"chrome\"></div><div class=\"lanes\"><i></i><i></i><i></i></div><div class=\"knob\"></div></div><div class=\"shot-cap\"><b>{name}</b><span>{open}</span></div></a>",
-                    tone = tones[i],
-                    lang = lang,
-                    id = card.id,
-                    name = esc(card.name.as_str()),
-                    open = t(lang, "open"),
-                ));
-            }
-        }
-    }
-    hero.push_str("</div>");
-    let strip_names = ["Архитектура", "Океан", "Натура", "Неон"];
-    let strip_tones = ["stone", "sea", "leaf", "neon"];
-    let mut strip = String::from("<div class=\"strip-wrap\"><button type=\"button\" data-scroll=\"-280\" aria-label=\"prev\">‹</button><div class=\"strip\" id=\"strip\">");
-    for (i, name) in strip_names.iter().enumerate() {
-        if let Some(card) = cards.iter().find(|card| card.name == *name) {
-            strip.push_str(&format!(
-                "<a class=\"tile {tone}\" href=\"/{lang}/preset/{id}\" data-spa><b>{name}</b><span>→</span></a>",
-                tone = strip_tones[i],
+    let mut strip = String::new();
+    for (i, card) in cards.iter().enumerate() {
+        let face = preview_frame(&card.css);
+        let name = esc(&card.name);
+        if i < 5 {
+            hero.push_str(&format!(
+                "<a class=\"shot\" href=\"/{lang}/preset/{id}\" data-spa>{face}<span class=\"shot-cap\"><b>{name}</b><em>{open}</em></span></a>",
                 lang = lang,
                 id = card.id,
-                name = esc(name),
+                face = face,
+                name = name,
+                open = open,
+            ));
+        } else {
+            strip.push_str(&format!(
+                "<a class=\"tile\" href=\"/{lang}/preset/{id}\" data-spa>{face}<span class=\"tile-cap\"><b>{name}</b><em>→</em></span></a>",
+                lang = lang,
+                id = card.id,
+                face = face,
+                name = name,
             ));
         }
     }
-    strip.push_str("</div><button type=\"button\" data-scroll=\"280\" aria-label=\"next\">›</button></div>");
-    let mut grid = String::from("<div class=\"grid\">");
-    for card in cards {
-        if q.is_empty() && (featured_names.contains(&card.name.as_str()) || strip_names.contains(&card.name.as_str())) {
-            continue;
-        }
-        grid.push_str(&format!(
-            "<a class=\"cell\" href=\"/{lang}/preset/{id}\" data-spa><b>{}</b><small>{}</small></a>",
-            esc(&card.name),
-            esc(&card.host),
-            lang = lang,
-            id = card.id,
-        ));
-    }
-    grid.push_str("</div>");
-    format!(
-        "<section class=\"platforms\">{platforms}</section>{hero}{strip}<section class=\"below\"><h2>{}</h2>{grid}</section>",
-        if q.is_empty() { t(lang, "more") } else { t(lang, "results") }
-    )
+    hero.push_str("</div>");
+    let strip = if strip.is_empty() {
+        String::new()
+    } else {
+        format!("<div class=\"strip-wrap\"><button type=\"button\" data-scroll=\"-280\" aria-label=\"prev\">‹</button><div class=\"strip\" id=\"strip\">{strip}</div><button type=\"button\" data-scroll=\"280\" aria-label=\"next\">›</button></div>")
+    };
+    let empty = if cards.is_empty() {
+        format!("<p class=\"empty\">{}</p>", t(lang, "empty"))
+    } else {
+        String::new()
+    };
+    format!("<section class=\"platforms\">{platforms}</section>{hero}{strip}{empty}")
+}
+
+fn preview_frame(css: &str) -> String {
+    let doc = format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\"><style>{base}</style><style>{css}</style></head><body>{body}</body></html>",
+        base = PREVIEW_BASE,
+        css = css.replace('<', ""),
+        body = PREVIEW_BODY,
+    );
+    format!("<iframe class=\"face\" sandbox=\"allow-same-origin\" tabindex=\"-1\" srcdoc=\"{}\"></iframe>", esc(&doc))
 }
 
 fn render_my(lang: &str, user: &User, cards: &[Card]) -> String {
@@ -1105,7 +1106,27 @@ fn map_card(row: &rusqlite::Row<'_>) -> rusqlite::Result<Card> {
         description: row.get(3)?,
         public: row.get::<_, i64>(4)? != 0,
         author: row.get(5)?,
+        css: String::new(),
     })
+}
+
+fn list_showcase(conn: &Connection, host: &str, q: &str) -> rusqlite::Result<Vec<Card>> {
+    let like = if q.is_empty() { String::new() } else { like_contains(q) };
+    let mut stmt = conn.prepare_cached(
+        "SELECT p.id, p.host, p.name, p.description, p.is_public, COALESCE(u.name, ''),
+                COALESCE(substr(json_extract(p.payload, '$.css'), 1, 2400), '')
+         FROM presets p LEFT JOIN users u ON u.id = p.user_id
+         WHERE p.is_public = 1
+           AND (?1 = '*' OR p.host = ?1 OR p.host = '*')
+           AND (?2 = '' OR p.name LIKE ?2 ESCAPE '\\' OR p.description LIKE ?2 ESCAPE '\\')
+         ORDER BY p.id LIMIT 24",
+    )?;
+    let rows = stmt.query_map(params![host, like], |row| {
+        let mut card = map_card(row)?;
+        card.css = row.get(6)?;
+        Ok(card)
+    })?;
+    rows.collect()
 }
 
 fn load_preset(conn: &Connection, id: i64, owner: Option<i64>) -> rusqlite::Result<Option<PresetOut>> {
@@ -1441,6 +1462,15 @@ fn fnv(value: &str) -> u64 {
 
 const LOGO: &str = r#"<svg width="28" height="22" viewBox="0 0 36 28" aria-hidden="true"><path fill="currentColor" d="M2 26 12 2h6L8 26zm12 0L26 2h6L20 26z"/></svg>"#;
 const MOON: &str = r#"<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M14.5 2.5a9 9 0 1 0 7 14.2A8 8 0 0 1 14.5 2.5z"/></svg>"#;
+const SEARCH: &str = r#"<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16.5 21 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>"#;
+const ICO_ALL: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 2h2v7h7v2h-7v7h-2v-7H4v-2h7z"/></svg>"#;
+const ICO_MUSIC: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 17.5a2.5 2.5 0 1 1-2-2.45V6l10-2v9.1a2.5 2.5 0 1 1-2-2.45V7.2l-6 1.2v9.1z"/></svg>"#;
+const ICO_VK: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 7h2.2c.2 2.4 1.2 3.8 2.2 4.4V7H11v7.2c1.6-.2 2.8-1.7 3.3-3.3l.8-3.9H17l-.7 3.4c-.6 2.6-2.2 4.6-4.3 5.2 2 .6 3.6 2.2 4.2 4.6h-2.4c-.5-1.6-1.7-2.8-3.4-3V20H8.4v-3.2C6.2 16.2 4.4 14 4 7z"/></svg>"#;
+const ICO_SPOTIFY: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm4.1 13.1a.6.6 0 0 1-.8.2c-2.3-1.4-5.1-1.7-8.5-.9a.6.6 0 1 1-.3-1.2c3.7-.8 6.9-.5 9.4 1.1.3.2.4.5.2.8zm1.2-2.6a.7.7 0 0 1-1 .2c-2.6-1.6-6.6-2.1-9.7-1.1a.7.7 0 0 1-.4-1.4c3.5-1.1 8-.6 11 1.3.3.2.4.6.1 1zm.1-2.7C14.4 9 9.5 8.8 7 9.6a.8.8 0 1 1-.5-1.6c2.9-.9 8.3-.7 11.6 1.2a.8.8 0 0 1-.7 1.4z"/></svg>"#;
+const ICO_TELEGRAM: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.5 4.5 3.7 11c-1.1.4-1.1 1.1-.2 1.4l4.3 1.3 1.7 5.1c.2.6.1.8.7.8.4 0 .6-.2.8-.4l2.4-2.3 4.4 3.2c.8.4 1.4.2 1.6-.8l2.9-13.4c.3-1.2-.4-1.7-1.8-1.4zM9.2 13.7l8.6-5.4c.4-.3.8-.1.5.2l-7.3 6.6-.3 3.1-1.5-4.5z"/></svg>"#;
+const ICO_YOUTUBE: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M22 12.2s0-3.2-.4-4.6c-.2-.9-.9-1.6-1.8-1.8C18.2 5.4 12 5.4 12 5.4s-6.2 0-7.8.4c-.9.2-1.6.9-1.8 1.8C2 9 2 12.2 2 12.2s0 3.2.4 4.6c.2.9.9 1.6 1.8 1.8 1.6.4 7.8.4 7.8.4s6.2 0 7.8-.4c.9-.2 1.6-.9 1.8-1.8.4-1.4.4-4.6.4-4.6zM10 15.5v-6.6l5.2 3.3-5.2 3.3z"/></svg>"#;
+const PREVIEW_BASE: &str = "html,body{margin:0;height:100%;background:#e8e8e8;color:#111;font:13px/1.2 ui-sans-serif,system-ui}body{height:100%;display:grid;grid-template-rows:34px 1fr 42px}header,footer{display:flex;align-items:center;gap:8px;padding:0 10px}header b{width:54px;height:8px;border-radius:99px;background:currentColor;opacity:.8}header i{width:8px;height:8px;border-radius:99px;background:currentColor;opacity:.45}main{display:grid;grid-template-columns:1.5fr .7fr;min-height:0}img{width:100%;height:100%;object-fit:cover}aside{padding:8px;display:grid;align-content:start;gap:7px}aside i{display:block;height:14px;border-radius:4px;background:currentColor;opacity:.18}button,a{display:inline-block;min-width:64px;height:16px;border:0;border-radius:99px;background:#111;color:#fff}";
+const PREVIEW_BODY: &str = "<header><b></b><i></i><i></i></header><main><img alt=\"\" src=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 80'%3E%3Crect width='120' height='80' fill='%23777'/%3E%3Cpath d='M0 80 36 28 62 52 88 18 120 48 120 80Z' fill='%23ddd'/%3E%3Ccircle cx='86' cy='22' r='8' fill='%23fff'/%3E%3C/svg%3E\"><aside><i></i><i></i><i></i><i></i></aside></main><footer><button type=\"button\"></button><a href=\"#n\"></a></footer>";
 
 const SEED_GOLD: &str = "html,body{background:#1a1206!important;color:#f6e7c1!important}body *{font-family:Georgia,serif!important;border-color:#6b4b16!important}a,button{background:#e0a106!important;color:#1a1206!important}img,video{filter:sepia(.45) saturate(1.3)!important}header,nav,aside{background:#2a1c08!important}";
 const SEED_CINEMA: &str = "html,body{background:#140206!important;color:#f4d7d7!important}body{box-shadow:inset 0 48px #070003,inset 0 -48px #070003!important}body *{font-family:Georgia,serif!important}a{color:#ffb4b4!important}img,video{filter:saturate(1.4) contrast(1.15)!important}aside,nav{display:none!important}";
@@ -1458,39 +1488,37 @@ html[data-theme=dark]{color-scheme:dark;--bg:#070707;--fg:#f4f4f4;--muted:#bdbdb
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--fg)}
 body{font:16px/1.4 "Avenir Next","Segoe UI",sans-serif;min-height:100vh}
 a{color:inherit;text-decoration:none}button,input,textarea{font:inherit;color:inherit}
-.top{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:2px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
-.brand{display:flex;align-items:center;gap:8px;font-weight:800;font-style:italic;letter-spacing:-.04em}
-.links{display:flex;gap:8px}.pill{border:2px solid var(--line);border-radius:999px;padding:7px 14px;background:transparent;font-weight:750;cursor:pointer}
+.top{display:flex;align-items:center;gap:14px;padding:16px 22px 10px;position:sticky;top:0;background:var(--bg);z-index:5;flex-wrap:nowrap}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;font-style:italic;letter-spacing:-.05em;font-size:22px}
+.links{display:flex;gap:8px}.pill{border:2px solid var(--line);border-radius:999px;padding:8px 16px;background:transparent;font-weight:800;cursor:pointer}
 .pill.on{background:var(--accent);color:var(--accent-fg);border-color:transparent}
-.search{flex:1}.search input{width:100%;border:0;border-bottom:2px solid var(--line);background:transparent;padding:8px 0;outline:none}
-.icon{width:36px;height:36px;display:grid;place-items:center;border:2px solid var(--line);border-radius:999px}
+.search{flex:1;display:flex;align-items:center;gap:8px;border-bottom:2px solid var(--line);min-width:0}
+.search input{flex:1;width:100%;border:0;background:transparent;padding:8px 0;outline:none}
+.search button{border:0;background:transparent;padding:0;cursor:pointer;display:grid}
+.icon{width:34px;height:34px;display:grid;place-items:center}
 .lang{font-weight:800}.who{font-weight:700}
-.platforms{display:flex;gap:8px;padding:14px 18px;overflow:auto}.plat{border:2px solid var(--line);border-radius:14px;padding:10px 14px;white-space:nowrap;font-weight:750}
+.platforms{display:flex;gap:10px;padding:8px 22px 0;overflow:auto}
+.plat{display:flex;align-items:center;gap:8px;border:2px solid var(--line);background:var(--bg);padding:11px 16px;font-weight:800;white-space:nowrap;transform:skewX(-14deg);border-radius:4px}
+.plat i,.plat span{transform:skewX(14deg);font-style:normal}
+.plat i{width:18px;height:18px;display:grid}
 .plat.on{background:var(--accent);color:var(--accent-fg);border-color:transparent}
-.hero{display:flex;gap:0;padding:8px 18px 18px;overflow:auto}
-.shot{position:relative;min-width:220px;height:430px;margin-left:-26px;border-radius:22px;overflow:hidden;transform:skewX(-8deg);box-shadow:0 18px 40px rgba(0,0,0,.18);color:#fff}
+.hero{display:flex;align-items:stretch;padding:16px 18px 6px;overflow:auto}
+.shot{position:relative;flex:1 0 210px;height:460px;margin-left:-12px;border-radius:26px;overflow:hidden;transform:skewX(-8deg);background:#161616;color:#fff}
 .shot:first-child{margin-left:0}
-.shot-ui,.shot-cap{transform:skewX(8deg)}
-.shot-ui{height:78%;margin:18px;border-radius:16px;background:rgba(0,0,0,.45);padding:12px}
-.chrome{height:10px;width:42%;border-radius:99px;background:#fff;opacity:.8}.lanes{display:grid;gap:8px;margin-top:18px}.lanes i{display:block;height:28px;border-radius:8px;background:rgba(255,255,255,.18)}
-.knob{margin-top:22px;height:36px;border-radius:99px;background:#fff}
-.shot-cap{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:#070707;color:#fff;font-weight:800}
-.shot-cap span{background:var(--accent);color:#111;border-radius:999px;padding:6px 10px}
-.gold{background:linear-gradient(160deg,#f6b73c,#ff7a18 55%,#7a2f00)}
-.red{background:linear-gradient(160deg,#ff3b30,#8e1024)}
-.blue{background:linear-gradient(160deg,#2f6bff,#67e8f9)}
-.green{background:linear-gradient(160deg,#7cff6b,#067a32)}
-.violet{background:linear-gradient(160deg,#7c4dff,#ff4ecd)}
-.strip-wrap{display:flex;align-items:center;gap:8px;padding:0 18px 18px}
-.strip{display:flex;gap:10px;overflow:auto;scroll-behavior:smooth;flex:1}
-.strip-wrap button{width:36px;height:36px;border-radius:999px;border:2px solid var(--line);background:var(--bg);cursor:pointer}
-.tile{min-width:220px;height:92px;border-radius:16px;display:flex;align-items:flex-end;justify-content:space-between;padding:12px;color:#fff;font-weight:800}
-.tile span{background:var(--accent);color:#111;border-radius:999px;padding:4px 8px}
-.stone{background:linear-gradient(120deg,#d9d3c7,#8d8478)}
-.sea{background:linear-gradient(120deg,#7fd0ea,#0b4f6c)}
-.leaf{background:linear-gradient(120deg,#b7e38d,#2f7d32)}
-.neon{background:linear-gradient(120deg,#ff4ecd,#2f6bff)}
-.below{padding:0 18px 32px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.shot:nth-child(1){z-index:1}.shot:nth-child(2){z-index:2}.shot:nth-child(3){z-index:3}.shot:nth-child(4){z-index:4}.shot:nth-child(5){z-index:5}
+.shot .face{position:absolute;top:0;left:0;width:100%;height:calc(100% - 58px);border:0;pointer-events:none;background:#222}
+.shot-cap{position:absolute;left:0;right:0;bottom:0;z-index:2;height:58px;display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:0 16px 0 18px;background:#070707;color:#fff;font-weight:800}
+.shot-cap b,.shot-cap em{transform:skewX(8deg)}
+.shot-cap b{font-size:18px;line-height:1.05}.shot-cap em{font-style:normal;background:var(--accent);color:#111;border-radius:999px;padding:7px 12px;white-space:nowrap}
+.strip-wrap{display:flex;align-items:center;gap:8px;padding:14px 18px 28px}
+.strip{display:flex;gap:12px;overflow:auto;scroll-behavior:smooth;flex:1}
+.strip-wrap>button{width:36px;height:36px;border-radius:999px;border:2px solid var(--line);background:var(--bg);cursor:pointer}
+.tile{position:relative;flex:0 0 250px;height:118px;border-radius:18px;overflow:hidden;background:#111;color:#fff}
+.tile .face{position:absolute;top:0;left:0;width:100%;height:100%;border:0;pointer-events:none}
+.tile-cap{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:18px 12px 10px;background:linear-gradient(transparent,#000);font-weight:800}
+.tile-cap em{width:28px;height:28px;border-radius:999px;background:var(--accent);color:#111;display:grid;place-items:center;font-style:normal}
+.empty{padding:24px 22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 .cell{border:2px solid var(--line);border-radius:16px;padding:14px;background:var(--card);display:grid;gap:6px}
 .cell small,.lead{color:var(--muted)}
 .cabinet,.detail,.login{padding:22px 18px 40px;display:grid;gap:12px;max-width:880px}
@@ -1498,7 +1526,7 @@ a{color:inherit;text-decoration:none}button,input,textarea{font:inherit;color:in
 .editor textarea{min-height:140px}.check{display:flex;gap:8px;align-items:center}
 pre{white-space:pre-wrap;background:#111;color:#f4f4f4;border-radius:16px;padding:14px;overflow:auto}
 .login{min-height:50vh;place-items:center;align-content:center}
-@media(max-width:800px){.top{flex-wrap:wrap}.search{min-width:100%}.shot{min-width:200px;height:360px}}
+@media(max-width:640px){.top{flex-wrap:wrap}.search{min-width:100%;order:5}.shot{flex-basis:200px;height:380px}}
 "#;
 
 const BOOT: &str = r#"
