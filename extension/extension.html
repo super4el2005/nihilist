@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NIHILIST</title>
+<link rel="stylesheet" href="https://fonts.bunny.net/css?family=manrope:600,700,800">
 <style>
   :root {
     color-scheme: light;
@@ -30,61 +31,59 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; }
   body {
-    width: 380px;
-    min-height: 560px;
+    width: 360px;
+    min-height: 640px;
+    margin: 0;
     background: var(--bg);
     color: var(--fg);
-    font: 14px/1.35 "Avenir Next", "Segoe UI", sans-serif;
+    font: 14px/1.2 Manrope, "Avenir Next", "Segoe UI", sans-serif;
+    position: relative;
   }
-  header, main { padding: 12px 14px 0; }
+  body::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: 16px; background: linear-gradient(135deg, transparent 42%, var(--accent) 42%); pointer-events: none; }
+  header, main { padding: 14px 16px 0; }
   header { display: flex; align-items: center; justify-content: space-between; }
-  .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-style: italic; letter-spacing: -.04em; font-size: 18px; }
-  .brand svg { display: block; }
+  .lockup { display: flex; align-items: center; gap: 6px; }
+  .mark { height: 22px; width: auto; display: block; }
+  .word { height: 11px; width: auto; display: block; }
   button, select, input, textarea { font: inherit; color: inherit; }
-  .icon {
-    width: 36px; height: 36px; border: 2px solid var(--line); background: var(--bg); border-radius: 12px; cursor: pointer;
-  }
-  .tabs { display: grid; grid-template-columns: 1fr 1fr; margin: 12px 0 10px; }
-  .tabs button { border: 0; background: transparent; padding: 10px 8px; cursor: pointer; font-weight: 800; }
-  .tabs button.on { background: var(--accent); color: var(--accent-fg); transform: skewX(-10deg); border-radius: 4px; }
-  .wide, .row button {
-    border: 2px solid var(--line); background: var(--bg); border-radius: 12px; padding: 11px 12px; cursor: pointer; font-weight: 800;
-  }
+  .icon { width: 36px; height: 36px; border: 1.5px solid var(--line); background: var(--bg); border-radius: 10px; cursor: pointer; display: grid; place-items: center; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; align-items: center; margin: 16px 0 12px; }
+  .tabs button { border: 0; background: transparent; height: 36px; cursor: pointer; font-weight: 800; letter-spacing: -.03em; }
+  .tabs button.on { background: var(--accent); color: var(--accent-fg); transform: skewX(-14deg); }
+  .wide, .row button { border: 1.5px solid var(--line); background: var(--bg); height: 44px; cursor: pointer; font-weight: 800; transform: skewX(-12deg); }
   .wide, .primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; width: 100%; }
-  #import { border: 0; background: transparent; color: var(--muted); font-weight: 650; width: 100%; margin-top: 4px; }
-  select, textarea, input[type="number"], input[type="text"] {
-    width: 100%; border: 2px solid var(--line); background: var(--card); border-radius: 12px; padding: 10px 12px;
-  }
-  .host { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
+  #import { border: 0; background: transparent; color: var(--muted); font-weight: 650; width: 100%; height: 32px; transform: none; margin-top: 6px; }
+  .platrow { position: relative; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 12px; background: var(--card); transform: skewX(-12deg); margin-bottom: 10px; }
+  .platrow .note, .platrow .plab { transform: skewX(12deg); }
+  .plab { display: grid; }
+  .plab small, .host { color: var(--muted); font-size: 11px; }
+  .platrow select { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  textarea, input[type="number"], input[type="text"] { width: 100%; border: 1.5px solid var(--line); background: var(--card); border-radius: 10px; padding: 10px 12px; }
   label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
-  .list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; max-height: 210px; overflow: auto; }
-  .item {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 10px 4px; background: transparent; text-align: left; cursor: pointer; font-weight: 750;
-  }
-  .item small { display: block; color: var(--muted); font-weight: 500; }
-  .item .mark { color: var(--muted); }
+  .list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; max-height: 220px; overflow: auto; }
+  .item { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 14px; border: 0; background: var(--card); text-align: left; cursor: pointer; font-weight: 800; transform: skewX(-12deg); }
+  .item span, .item .mark { transform: skewX(12deg); }
+  .item.on { background: var(--accent); color: var(--accent-fg); }
+  .item .mark { color: inherit; opacity: .7; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-  .preview { margin-top: 12px; border-radius: 18px; overflow: hidden; background: #111; color: #fff; min-height: 120px; position: relative; }
-  .preview .face { width: 100%; height: 92px; border: 0; display: block; background: #111; }
-  .preview b { display: block; padding: 8px 12px 10px; font-size: 16px; }
+  .preview { margin-top: 8px; }
+  .player { display: grid; grid-template-columns: 72px 1fr; gap: 10px; background: #141414; color: #fff; border-radius: 16px; padding: 10px; transform: skewX(-8deg); }
+  .art { height: 72px; border-radius: 8px; background: linear-gradient(160deg, #f6d58a, #e07a2f 50%, #1a1208); }
+  .preview b { display: block; margin: 10px 0; font-size: 20px; letter-spacing: -.04em; }
   textarea { min-height: 72px; resize: vertical; }
-  .menu { margin-top: 8px; border: 2px solid var(--line); border-radius: 12px; padding: 8px; display: none; }
+  .menu { margin-top: 8px; border: 1.5px solid var(--line); border-radius: 12px; padding: 8px; display: none; }
   .menu.open { display: grid; gap: 8px; }
   .login-only, .app { display: none; }
   body[data-auth="0"] .login-only, body[data-auth="1"] .app { display: block; }
-  .status { min-height: 18px; color: var(--muted); font-size: 12px; margin: 8px 0 14px; }
+  .status { min-height: 18px; color: var(--muted); font-size: 12px; margin: 8px 0 28px; }
   a { color: inherit; font-weight: 750; }
-  #catalog { display: inline-block; margin: 8px 0 12px; }
+  #catalog { display: inline-block; margin: 10px 0 16px; }
 </style>
 </head>
 <body data-auth="0">
 <header>
-  <div class="brand">
-    <svg width="28" height="22" viewBox="0 0 36 28" aria-hidden="true"><path fill="currentColor" d="M2 26 12 2h6L8 26zm12 0L26 2h6L20 26z"/></svg>
-    NIHILIST
-  </div>
-  <button class="icon" id="gear" type="button" aria-label="settings">⚙</button>
+  <div class="brand"><span class="lockup"><svg class="mark" viewBox="200 100 590 320" aria-hidden="true"><g fill="currentColor"><path d="M225 404 413 134Q416 130 423 130H533L344 400Q342 404 338 404Z"/><path d="M460 392 494 343V228L533 174V286L656 111Q659 107 666 107H776L580 388Q577 392 571 392Z"/></g></svg><svg class="word" viewBox="92 445 790 95" role="img" aria-label="NIHILIST"><g fill="currentColor"><path d="M102 530 149 451H182L210 493 235 451H270L223 530H191L163 486 137 530Z"/><path d="M239 530 286 451H320L274 530Z"/><path d="M290 530 337 451H371L354 480H392L409 451H444L398 530H363L380 501H342L325 530Z"/><path d="M414 530 460 451H495L449 530Z"/><path d="M511 451H546L512 508H561L548 530H482Q466 530 472 516Z"/><path d="M561 530 608 451H642L596 530Z"/><path d="M755 451 743 472H687Q680 472 678 475L676 478Q674 481 680 481H713Q740 481 733 500L725 514Q715 530 693 530H613L625 509H686Q692 509 694 505L695 503Q697 500 691 500H658Q630 500 641 480L649 467Q659 451 685 451Z"/><path d="M768 451H868L855 473H824L790 530H756L789 473H755Z"/></g></svg></span></div>
+  <button class="icon" id="gear" type="button" aria-label="settings"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13.5a7.7 7.7 0 0 0 .1-1.5 7.7 7.7 0 0 0-.1-1.5l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-2.6-1.5l-.4-2.5h-4l-.4 2.5a7.4 7.4 0 0 0-2.6 1.5l-2.4-1-2 3.4 2 1.6a7.7 7.7 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 2.6-1.5l2.4 1 2-3.4-2-1.6zM12 15.5A3.5 3.5 0 1 1 12 8a3.5 3.5 0 0 1 0 7.5z"/></svg></button>
 </header>
 <main>
   <div class="menu" id="menu">
@@ -102,8 +101,11 @@
       <button type="button" id="tab-mine" class="on"></button>
       <button type="button" id="tab-market"></button>
     </div>
-    <select id="platform"></select>
-    <div class="host" id="current-host"></div>
+    <div class="platrow">
+      <i class="note"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M9 18a3 3 0 1 1-2.8-3L8 6l10-2v8.2A3 3 0 1 1 16 15V8.2l-6 1.2V18z"/></svg></i>
+      <span class="plab"><b id="plat-name">Я.Музыка</b><small id="current-host">music.yandex.ru</small></span>
+      <select id="platform"></select>
+    </div>
     <div class="list" id="list"></div>
     <button class="wide" id="create" type="button"></button>
     <form id="editor" hidden>
@@ -116,13 +118,13 @@
         <button type="button" id="code"></button>
       </div>
     </form>
+    <button type="button" id="import"></button>
+    <input id="file" type="file" accept="application/json,.json" hidden>
     <div class="row">
-      <button type="button" id="import"></button>
+      <button type="button" id="mcp"></button>
       <button type="button" id="prompt"></button>
     </div>
-    <input id="file" type="file" accept="application/json,.json" hidden>
-    <button class="wide" id="mcp" type="button" style="margin-top:8px"></button>
-    <div class="preview" id="preview" hidden><iframe class="face" id="preview-face" sandbox="allow-same-origin" title=""></iframe><b id="preview-name"></b></div>
+    <div class="preview" id="preview" hidden><div class="player"><div class="art"></div><div><b id="preview-name"></b></div></div></div>
     <p><a id="catalog" href="https://nihilist.site/ru" target="_blank" rel="noreferrer"></a></p>
   </section>
   <p class="status" id="status"></p>
@@ -185,7 +187,6 @@ const I18N = {
   }
 };
 const PLATFORMS = [
-  ["", "Все"],
   ["music.yandex.ru", "Я.Музыка"],
   ["vk.com", "VK"],
   ["open.spotify.com", "Spotify"],
@@ -251,18 +252,20 @@ function paint() {
   $("catalog").href = SITE + "/" + lang;
   $("theme").textContent = theme === "dark" ? text("themeBack") : text("theme");
   $("lang").textContent = text("lang");
-  $("current-host").textContent = currentHost ? text("host") + ": " + currentHost : "";
   $("mcp").textContent = text("mcp");
   const select = $("platform");
   const prev = select.value;
   select.replaceChildren();
-  for (const [value, label] of PLATFORMS) {
+  for (const [value, name] of PLATFORMS) {
     const option = document.createElement("option");
     option.value = value;
-    option.textContent = lang === "en" && value === "" ? "All" : lang === "en" && value === "*" ? "Any site" : label;
+    option.textContent = lang === "en" && value === "" ? "All" : lang === "en" && value === "*" ? "Any site" : name;
     select.appendChild(option);
   }
-  select.value = prev;
+  select.value = [...select.options].some((option) => option.value === prev) ? prev : "music.yandex.ru";
+  const picked = select.selectedOptions[0];
+  $("plat-name").textContent = picked ? picked.textContent : "Я.Музыка";
+  $("current-host").textContent = select.value && select.value !== "*" ? select.value : (currentHost || "music.yandex.ru");
 }
 
 function status(message) { $("status").textContent = message || ""; }
@@ -360,7 +363,6 @@ async function activate(card) {
   try { await chrome.tabs.sendMessage(activeTab.id, { op: "apply", preset: full }); } catch (e) {}
   $("preview").hidden = false;
   $("preview-name").textContent = full.name;
-  $("preview-face").srcdoc = stageDoc(full.css);
   status(text("applied"));
 }
 

@@ -330,7 +330,7 @@ async fn catalog(State(app): State<App>, Path(lang): Path<String>, Query(q): Que
     };
     let user = session_user(&app, &headers);
     let fragment = is_fragment(&headers);
-    let platform = if q.platform.is_empty() { "*" } else { q.platform.as_str() };
+    let platform = if q.platform.is_empty() { "music.yandex.ru" } else { q.platform.as_str() };
     let search = q.q.chars().take(80).collect::<String>();
     let key = format!("cat|{lang}|{}|{platform}|{search}|{fragment}", theme_of(&headers));
     if user.is_none() || fragment {
@@ -735,9 +735,14 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
             t(lang, "logout")
         )
     } else {
-        format!("<a class=\"pill on\" href=\"/{lang}/login\">{}</a>", t(lang, "login"))
+        format!("<a class=\"pill on\" href=\"/{lang}/login\"><span>{}</span></a>", t(lang, "login"))
     };
     let next_theme = if theme == "dark" { "light" } else { "dark" };
+    let mine = if user.is_some() {
+        format!("<a class=\"pill\" href=\"/{lang}/my\" data-spa><span>{}</span></a>", t(lang, "my"))
+    } else {
+        String::new()
+    };
     format!(
         r#"<!doctype html>
 <html lang="{lang}" data-theme="{theme}" data-user="{user_flag}">
@@ -745,20 +750,23 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
+<link rel="stylesheet" href="https://fonts.bunny.net/css?family=manrope:600,700,800">
 <style>{css}</style>
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="/{lang}" data-spa>{logo}<span>NIHILIST</span></a>
+  <a class="brand" href="/{lang}" data-spa>{logo}</a>
+  <span class="div">/</span>
   <nav class="links">
-    <a class="pill on" href="/{lang}" data-spa>{catalog}</a>
-    <a class="pill" href="/{lang}/my" data-spa>{my}</a>
+    <a class="pill on" href="/{lang}" data-spa><span>{catalog}</span></a>
+    {mine}
   </nav>
   <form class="search" data-spa action="/{lang}" method="get">
-    <input type="search" name="q" placeholder="{search}" aria-label="{search}">
+    <input type="search" name="q" placeholder="" aria-label="{search}">
     <button type="submit" aria-label="{search}">{search_ico}</button>
   </form>
   <a class="icon" href="/{lang}/theme?theme={next_theme}&amp;back=/{lang}" aria-label="{theme_label}">{moon}</a>
+  <span class="div">/</span>
   <a class="lang" href="/{other}">{other_label}</a>
   {account}
 </header>
@@ -774,7 +782,7 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
         css = CSS,
         logo = LOGO,
         catalog = t(lang, "catalog"),
-        my = t(lang, "my"),
+        mine = mine,
         search = t(lang, "search"),
         search_ico = SEARCH,
         next_theme = next_theme,
@@ -792,7 +800,6 @@ fn render_catalog(lang: &str, q: &str, platform: &str, cards: &[Card]) -> String
     let _ = q;
     let mut platforms = String::new();
     for (id, label, icon) in [
-        ("*", t(lang, "all"), ICO_ALL),
         ("music.yandex.ru", "Я.Музыка", ICO_MUSIC),
         ("vk.com", "VK", ICO_VK),
         ("open.spotify.com", "Spotify", ICO_SPOTIFY),
@@ -801,7 +808,7 @@ fn render_catalog(lang: &str, q: &str, platform: &str, cards: &[Card]) -> String
     ] {
         let on = if platform == id { " on" } else { "" };
         platforms.push_str(&format!(
-            "<a class=\"plat{on}\" href=\"/{lang}?platform={id}\" data-spa><i>{icon}</i><span>{label}</span></a>",
+            "<a class=\"plat{on}\" href=\"/{lang}?platform={id}\" data-spa><i>{icon}</i><b>{label}</b></a>",
             on = on,
             lang = lang,
             id = id,
@@ -813,23 +820,25 @@ fn render_catalog(lang: &str, q: &str, platform: &str, cards: &[Card]) -> String
     let mut hero = String::from("<div class=\"hero\">");
     let mut strip = String::new();
     for (i, card) in cards.iter().enumerate() {
-        let face = preview_frame(&card.css);
+        let _ = &card.css;
+        let face = scene(i);
         let name = esc(&card.name);
+        let action = if i == 1 { open } else { "→" };
         if i < 5 {
             hero.push_str(&format!(
-                "<a class=\"shot\" href=\"/{lang}/preset/{id}\" data-spa>{face}<span class=\"shot-cap\"><b>{name}</b><em>{open}</em></span></a>",
+                "<a class=\"shot\" href=\"/{lang}/preset/{id}\" data-spa>{face}<span class=\"shot-cap\"><b>{name}</b><em class=\"act\">{action}</em></span></a>",
                 lang = lang,
                 id = card.id,
                 face = face,
                 name = name,
-                open = open,
+                action = action,
             ));
         } else {
             strip.push_str(&format!(
-                "<a class=\"tile\" href=\"/{lang}/preset/{id}\" data-spa>{face}<span class=\"tile-cap\"><b>{name}</b><em>→</em></span></a>",
+                "<a class=\"tile s{n}\" href=\"/{lang}/preset/{id}\" data-spa><span class=\"tile-cap\"><b>{name}</b><em>→</em></span></a>",
+                n = i,
                 lang = lang,
                 id = card.id,
-                face = face,
                 name = name,
             ));
         }
@@ -848,14 +857,14 @@ fn render_catalog(lang: &str, q: &str, platform: &str, cards: &[Card]) -> String
     format!("<section class=\"platforms\">{platforms}</section>{hero}{strip}{empty}")
 }
 
-fn preview_frame(css: &str) -> String {
-    let doc = format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><style>{base}</style><style>{css}</style></head><body>{body}</body></html>",
-        base = PREVIEW_BASE,
-        css = css.replace('<', ""),
-        body = PREVIEW_BODY,
-    );
-    format!("<iframe class=\"face\" sandbox=\"allow-same-origin\" tabindex=\"-1\" srcdoc=\"{}\"></iframe>", esc(&doc))
+fn scene(index: usize) -> &'static str {
+    match index % 9 {
+        0 => r#"<div class="screen s0"><div class="win play"><div class="cover"></div><div class="rows"><i></i><i></i><i></i><i></i></div><b class="dot"></b></div></div>"#,
+        1 => r#"<div class="screen s1"><div class="win cine"><div class="chrome"></div><div class="land"></div><div class="bar"></div><div class="thumbs"><i></i><i></i><i></i></div></div></div>"#,
+        2 => r#"<div class="screen s2"><div class="win code"><div class="side"><i></i><i></i><i></i><i></i><i></i></div><div class="stage"></div></div></div>"#,
+        3 => r#"<div class="screen s3"><div class="win find"><div class="q"></div><div class="mount"></div></div></div>"#,
+        _ => r#"<div class="screen s4"><div class="win mono"><div class="bust"></div><div class="side"><i></i><i></i><i></i><i></i></div><b class="dot"></b></div></div>"#,
+    }
 }
 
 fn render_my(lang: &str, user: &User, cards: &[Card]) -> String {
@@ -1460,18 +1469,14 @@ fn fnv(value: &str) -> u64 {
     hash
 }
 
-const LOGO: &str = r#"<svg width="28" height="22" viewBox="0 0 36 28" aria-hidden="true"><path fill="currentColor" d="M2 26 12 2h6L8 26zm12 0L26 2h6L20 26z"/></svg>"#;
+const LOGO: &str = r#"<span class="lockup"><svg class="mark" viewBox="200 100 590 320" aria-hidden="true"><g fill="currentColor"><path d="M225 404 413 134Q416 130 423 130H533L344 400Q342 404 338 404Z"/><path d="M460 392 494 343V228L533 174V286L656 111Q659 107 666 107H776L580 388Q577 392 571 392Z"/></g></svg><svg class="word" viewBox="92 445 790 95" role="img" aria-label="NIHILIST"><g fill="currentColor"><path d="M102 530 149 451H182L210 493 235 451H270L223 530H191L163 486 137 530Z"/><path d="M239 530 286 451H320L274 530Z"/><path d="M290 530 337 451H371L354 480H392L409 451H444L398 530H363L380 501H342L325 530Z"/><path d="M414 530 460 451H495L449 530Z"/><path d="M511 451H546L512 508H561L548 530H482Q466 530 472 516Z"/><path d="M561 530 608 451H642L596 530Z"/><path d="M755 451 743 472H687Q680 472 678 475L676 478Q674 481 680 481H713Q740 481 733 500L725 514Q715 530 693 530H613L625 509H686Q692 509 694 505L695 503Q697 500 691 500H658Q630 500 641 480L649 467Q659 451 685 451Z"/><path d="M768 451H868L855 473H824L790 530H756L789 473H755Z"/></g></svg></span>"#;
 const MOON: &str = r#"<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M14.5 2.5a9 9 0 1 0 7 14.2A8 8 0 0 1 14.5 2.5z"/></svg>"#;
 const SEARCH: &str = r#"<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16.5 21 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>"#;
-const ICO_ALL: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 2h2v7h7v2h-7v7h-2v-7H4v-2h7z"/></svg>"#;
-const ICO_MUSIC: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 17.5a2.5 2.5 0 1 1-2-2.45V6l10-2v9.1a2.5 2.5 0 1 1-2-2.45V7.2l-6 1.2v9.1z"/></svg>"#;
+const ICO_MUSIC: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 1h2v6.1l4.3-4.3 1.4 1.4L14.4 8.5H21v2h-6.6l4.3 4.3-1.4 1.4L13 11.8V19h-2v-7.2l-4.3 4.3-1.4-1.4 4.3-4.3H3v-2h6.6L5.3 4.2l1.4-1.4L11 7.1z"/></svg>"#;
 const ICO_VK: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 7h2.2c.2 2.4 1.2 3.8 2.2 4.4V7H11v7.2c1.6-.2 2.8-1.7 3.3-3.3l.8-3.9H17l-.7 3.4c-.6 2.6-2.2 4.6-4.3 5.2 2 .6 3.6 2.2 4.2 4.6h-2.4c-.5-1.6-1.7-2.8-3.4-3V20H8.4v-3.2C6.2 16.2 4.4 14 4 7z"/></svg>"#;
 const ICO_SPOTIFY: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm4.1 13.1a.6.6 0 0 1-.8.2c-2.3-1.4-5.1-1.7-8.5-.9a.6.6 0 1 1-.3-1.2c3.7-.8 6.9-.5 9.4 1.1.3.2.4.5.2.8zm1.2-2.6a.7.7 0 0 1-1 .2c-2.6-1.6-6.6-2.1-9.7-1.1a.7.7 0 0 1-.4-1.4c3.5-1.1 8-.6 11 1.3.3.2.4.6.1 1zm.1-2.7C14.4 9 9.5 8.8 7 9.6a.8.8 0 1 1-.5-1.6c2.9-.9 8.3-.7 11.6 1.2a.8.8 0 0 1-.7 1.4z"/></svg>"#;
 const ICO_TELEGRAM: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.5 4.5 3.7 11c-1.1.4-1.1 1.1-.2 1.4l4.3 1.3 1.7 5.1c.2.6.1.8.7.8.4 0 .6-.2.8-.4l2.4-2.3 4.4 3.2c.8.4 1.4.2 1.6-.8l2.9-13.4c.3-1.2-.4-1.7-1.8-1.4zM9.2 13.7l8.6-5.4c.4-.3.8-.1.5.2l-7.3 6.6-.3 3.1-1.5-4.5z"/></svg>"#;
 const ICO_YOUTUBE: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M22 12.2s0-3.2-.4-4.6c-.2-.9-.9-1.6-1.8-1.8C18.2 5.4 12 5.4 12 5.4s-6.2 0-7.8.4c-.9.2-1.6.9-1.8 1.8C2 9 2 12.2 2 12.2s0 3.2.4 4.6c.2.9.9 1.6 1.8 1.8 1.6.4 7.8.4 7.8.4s6.2 0 7.8-.4c.9-.2 1.6-.9 1.8-1.8.4-1.4.4-4.6.4-4.6zM10 15.5v-6.6l5.2 3.3-5.2 3.3z"/></svg>"#;
-const PREVIEW_BASE: &str = "html,body{margin:0;height:100%;background:#e8e8e8;color:#111;font:13px/1.2 ui-sans-serif,system-ui}body{height:100%;display:grid;grid-template-rows:34px 1fr 42px}header,footer{display:flex;align-items:center;gap:8px;padding:0 10px}header b{width:54px;height:8px;border-radius:99px;background:currentColor;opacity:.8}header i{width:8px;height:8px;border-radius:99px;background:currentColor;opacity:.45}main{display:grid;grid-template-columns:1.5fr .7fr;min-height:0}img{width:100%;height:100%;object-fit:cover}aside{padding:8px;display:grid;align-content:start;gap:7px}aside i{display:block;height:14px;border-radius:4px;background:currentColor;opacity:.18}button,a{display:inline-block;min-width:64px;height:16px;border:0;border-radius:99px;background:#111;color:#fff}";
-const PREVIEW_BODY: &str = "<header><b></b><i></i><i></i></header><main><img alt=\"\" src=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 80'%3E%3Crect width='120' height='80' fill='%23777'/%3E%3Cpath d='M0 80 36 28 62 52 88 18 120 48 120 80Z' fill='%23ddd'/%3E%3Ccircle cx='86' cy='22' r='8' fill='%23fff'/%3E%3C/svg%3E\"><aside><i></i><i></i><i></i><i></i></aside></main><footer><button type=\"button\"></button><a href=\"#n\"></a></footer>";
-
 const SEED_GOLD: &str = "html,body{background:#1a1206!important;color:#f6e7c1!important}body *{font-family:Georgia,serif!important;border-color:#6b4b16!important}a,button{background:#e0a106!important;color:#1a1206!important}img,video{filter:sepia(.45) saturate(1.3)!important}header,nav,aside{background:#2a1c08!important}";
 const SEED_CINEMA: &str = "html,body{background:#140206!important;color:#f4d7d7!important}body{box-shadow:inset 0 48px #070003,inset 0 -48px #070003!important}body *{font-family:Georgia,serif!important}a{color:#ffb4b4!important}img,video{filter:saturate(1.4) contrast(1.15)!important}aside,nav{display:none!important}";
 const SEED_GRAPHITE: &str = "html,body{background:#121417!important;color:#d5dbe3!important}body *{font-family:ui-monospace,monospace!important;border-radius:0!important}a,button{background:#2f6bff!important;color:#fff!important}header,nav,aside,footer{background:#0c0e12!important}";
@@ -1486,38 +1491,75 @@ const CSS: &str = r#"
 :root{color-scheme:light;--bg:#fff;--fg:#111;--muted:#5e5e5e;--line:#111;--accent:#d6ff3f;--accent-fg:#111;--card:#f6f6f6}
 html[data-theme=dark]{color-scheme:dark;--bg:#070707;--fg:#f4f4f4;--muted:#bdbdbd;--line:#2a2a2a;--accent:#2f6bff;--accent-fg:#fff;--card:#141414}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--fg)}
-body{font:16px/1.4 "Avenir Next","Segoe UI",sans-serif;min-height:100vh}
+body{font:15px/1.2 Manrope,"Avenir Next","Segoe UI",sans-serif;min-height:100vh}
 a{color:inherit;text-decoration:none}button,input,textarea{font:inherit;color:inherit}
-.top{display:flex;align-items:center;gap:14px;padding:16px 22px 10px;position:sticky;top:0;background:var(--bg);z-index:5;flex-wrap:nowrap}
-.brand{display:flex;align-items:center;gap:8px;font-weight:800;font-style:italic;letter-spacing:-.05em;font-size:22px}
-.links{display:flex;gap:8px}.pill{border:2px solid var(--line);border-radius:999px;padding:8px 16px;background:transparent;font-weight:800;cursor:pointer}
+.top{display:flex;align-items:center;gap:12px;height:72px;padding:0 28px;position:sticky;top:0;background:var(--bg);z-index:5}
+.lockup{display:flex;align-items:center;gap:8px;height:34px}
+.mark{height:30px;width:auto;display:block}.word{height:15px;width:auto;display:block}
+.div{font-weight:500;font-size:22px;line-height:1;opacity:.9}
+.links{display:flex;gap:8px}
+.pill{display:inline-flex;align-items:center;height:36px;padding:0 16px;border:1.5px solid var(--line);background:var(--bg);font-weight:800;font-size:15px;letter-spacing:-.03em;transform:skewX(-16deg);border-radius:3px;cursor:pointer}
+.pill span{transform:skewX(16deg)}
 .pill.on{background:var(--accent);color:var(--accent-fg);border-color:transparent}
-.search{flex:1;display:flex;align-items:center;gap:8px;border-bottom:2px solid var(--line);min-width:0}
-.search input{flex:1;width:100%;border:0;background:transparent;padding:8px 0;outline:none}
-.search button{border:0;background:transparent;padding:0;cursor:pointer;display:grid}
-.icon{width:34px;height:34px;display:grid;place-items:center}
-.lang{font-weight:800}.who{font-weight:700}
-.platforms{display:flex;gap:10px;padding:8px 22px 0;overflow:auto}
-.plat{display:flex;align-items:center;gap:8px;border:2px solid var(--line);background:var(--bg);padding:11px 16px;font-weight:800;white-space:nowrap;transform:skewX(-14deg);border-radius:4px}
-.plat i,.plat span{transform:skewX(14deg);font-style:normal}
+.search{flex:1;display:flex;align-items:center;gap:8px;height:36px;border-bottom:1.5px solid var(--line);min-width:80px}
+.search input{flex:1;width:100%;border:0;background:transparent;padding:0;outline:none}
+.search button{border:0;background:transparent;padding:0 2px;cursor:pointer;display:grid}
+.icon{width:28px;height:28px;display:grid;place-items:center}
+.lang{font-weight:800;font-size:13px;letter-spacing:.04em}.who{font-weight:800}
+.platforms{display:flex;gap:12px;padding:6px 28px 0;overflow:auto}
+.plat{display:flex;align-items:center;gap:8px;height:48px;padding:0 18px;border:1.5px solid var(--line);background:var(--bg);font-weight:800;font-size:16px;white-space:nowrap;transform:skewX(-18deg);border-radius:2px}
+.plat i,.plat b{transform:skewX(18deg);font-weight:800}
 .plat i{width:18px;height:18px;display:grid}
 .plat.on{background:var(--accent);color:var(--accent-fg);border-color:transparent}
-.hero{display:flex;align-items:stretch;padding:16px 18px 6px;overflow:auto}
-.shot{position:relative;flex:1 0 210px;height:460px;margin-left:-12px;border-radius:26px;overflow:hidden;transform:skewX(-8deg);background:#161616;color:#fff}
+.hero{display:flex;height:min(62vh,560px);padding:18px 24px 0;overflow:hidden}
+.shot{position:relative;flex:1 1 0;min-width:0;margin-left:-2.4%;height:100%;border-radius:32px;overflow:hidden;transform:skewX(-8deg);background:#111;color:#fff;box-shadow:0 18px 40px rgba(0,0,0,.18)}
 .shot:first-child{margin-left:0}
 .shot:nth-child(1){z-index:1}.shot:nth-child(2){z-index:2}.shot:nth-child(3){z-index:3}.shot:nth-child(4){z-index:4}.shot:nth-child(5){z-index:5}
-.shot .face{position:absolute;top:0;left:0;width:100%;height:calc(100% - 58px);border:0;pointer-events:none;background:#222}
-.shot-cap{position:absolute;left:0;right:0;bottom:0;z-index:2;height:58px;display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:0 16px 0 18px;background:#070707;color:#fff;font-weight:800}
+.screen{position:absolute;inset:0 0 62px 0;overflow:hidden}
+.shot-cap{position:absolute;left:0;right:0;bottom:0;z-index:2;height:62px;display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:0 22% 0 8%;background:#070707;color:#fff}
 .shot-cap b,.shot-cap em{transform:skewX(8deg)}
-.shot-cap b{font-size:18px;line-height:1.05}.shot-cap em{font-style:normal;background:var(--accent);color:#111;border-radius:999px;padding:7px 12px;white-space:nowrap}
-.strip-wrap{display:flex;align-items:center;gap:8px;padding:14px 18px 28px}
-.strip{display:flex;gap:12px;overflow:auto;scroll-behavior:smooth;flex:1}
-.strip-wrap>button{width:36px;height:36px;border-radius:999px;border:2px solid var(--line);background:var(--bg);cursor:pointer}
-.tile{position:relative;flex:0 0 250px;height:118px;border-radius:18px;overflow:hidden;background:#111;color:#fff}
-.tile .face{position:absolute;top:0;left:0;width:100%;height:100%;border:0;pointer-events:none}
-.tile-cap{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:18px 12px 10px;background:linear-gradient(transparent,#000);font-weight:800}
-.tile-cap em{width:28px;height:28px;border-radius:999px;background:var(--accent);color:#111;display:grid;place-items:center;font-style:normal}
-.empty{padding:24px 22px}
+.shot-cap b{font-size:clamp(16px,1.5vw,28px);font-weight:800;letter-spacing:-.04em;line-height:1}
+.shot-cap em{font-style:normal;background:var(--accent);color:var(--accent-fg);min-width:34px;height:32px;padding:0 10px;display:grid;place-items:center;font-weight:800;font-size:16px}
+.win{position:absolute;border-radius:16px;overflow:hidden;box-shadow:0 14px 30px rgba(0,0,0,.28)}
+.s0{background:linear-gradient(155deg,#ffe566 0%,#ffb000 30%,#ff7a18 62%,#9a3412 100%)}
+.s0 .play{left:9%;right:7%;top:7%;bottom:6%;background:#161616;display:grid;grid-template-columns:1.15fr .85fr;padding:8px;gap:8px}
+.s0 .cover{border-radius:8px;background:linear-gradient(165deg,#f8e7b0,#e8943a 42%,#7c2d12 80%)}
+.s0 .rows i{display:block;height:12%;margin:7% 6% 0;border-radius:4px;background:#2c2c2c}
+.s0 .dot{position:absolute;left:12%;bottom:10%;width:28px;height:28px;border-radius:50%;background:#d6ff3f}
+.s1{background:linear-gradient(160deg,#ff5a3c,#c8102e 55%,#5a0012)}
+.s1 .cine{left:8%;right:6%;top:6%;bottom:5%;background:#f7f7f7}
+.s1 .chrome{height:16%;background:#fff;box-shadow:inset 0 -1px #e5e5e5}
+.s1 .land{height:42%;background:linear-gradient(180deg,#ffd27a 0%,#ef6b4a 38%,#1e4d86 70%,#0b1e33)}
+.s1 .bar{height:7px;margin:7% 8% 0;border-radius:99px;background:#ececec;position:relative}
+.s1 .bar:after{content:"";position:absolute;left:0;top:0;bottom:0;width:46%;border-radius:99px;background:#ff3b30}
+.s1 .thumbs{display:flex;gap:6px;padding:7% 8% 0}
+.s1 .thumbs i{flex:1;height:28px;border-radius:6px;background:linear-gradient(160deg,#444,#c45a3a)}
+.s2{background:linear-gradient(155deg,#7ec8ff,#2f6bff 45%,#12306b)}
+.s2 .code{left:8%;right:6%;top:8%;bottom:6%;background:#10141c;display:grid;grid-template-columns:.7fr 1.3fr}
+.s2 .side{background:#0c1016;padding:10px 8px}
+.s2 .side i{display:block;height:8px;margin:0 0 8px;border-radius:3px;background:#2f6bff}
+.s2 .side i:nth-child(odd){width:70%;background:#243044}
+.s2 .stage{margin:10px;border-radius:8px;background:linear-gradient(160deg,#d7dde6,#6d7c90 40%,#1c2430)}
+.s3{background:linear-gradient(155deg,#b6ff7a,#16a34a 50%,#064e3b)}
+.s3 .find{left:14%;right:12%;top:10%;bottom:8%;background:#f4f7f2}
+.s3 .q{height:18%;margin:8%;border-radius:99px;background:#fff;box-shadow:0 0 0 1px #d9e4d4}
+.s3 .mount{height:58%;margin:0 8%;border-radius:8px;background:linear-gradient(180deg,#e8eef2,#8fb9c9 35%,#2f6b4f 70%,#16331f)}
+.s4{background:linear-gradient(155deg,#d9b8ff,#7c3aed 42%,#3b0764)}
+.s4 .mono{left:10%;right:8%;top:7%;bottom:6%;background:#1a1024;display:grid;grid-template-columns:1fr .7fr;padding:8px}
+.s4 .bust{border-radius:10px;background:radial-gradient(circle at 50% 35%,#f2f2f2,#6b6b6b 55%,#111)}
+.s4 .side i{display:block;height:10px;margin:8px 6px;border-radius:3px;background:#3a2a55}
+.s4 .dot{position:absolute;right:18%;bottom:12%;width:26px;height:26px;border-radius:50%;background:#c4b5fd}
+.strip-wrap{display:flex;align-items:center;gap:10px;padding:16px 18px 28px}
+.strip{display:flex;gap:14px;overflow:auto;scroll-behavior:smooth;flex:1}
+.strip-wrap>button{width:34px;height:34px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);cursor:pointer;flex:none}
+.tile{position:relative;flex:0 0 280px;height:112px;border-radius:18px;overflow:hidden;color:#fff}
+.tile.s5{background:linear-gradient(120deg,#efe8dc,#8d8478 45%,#d5cfc3)}
+.tile.s6{background:linear-gradient(120deg,#9fd6ea,#0e7490 40%,#083344)}
+.tile.s7{background:linear-gradient(120deg,#d9f99d,#16a34a 50%,#14532d)}
+.tile.s8{background:linear-gradient(120deg,#fb7185,#7c3aed 40%,#082f49)}
+.tile-cap{position:absolute;left:10px;right:10px;bottom:10px;display:flex;align-items:center;justify-content:space-between;font-weight:800}
+.tile-cap em{width:28px;height:28px;border-radius:999px;background:var(--accent);color:var(--accent-fg);display:grid;place-items:center;font-style:normal}
+.empty{padding:24px 28px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 .cell{border:2px solid var(--line);border-radius:16px;padding:14px;background:var(--card);display:grid;gap:6px}
 .cell small,.lead{color:var(--muted)}
