@@ -1,6 +1,7 @@
 
 const SITE = "https://nihilist.site";
-const BRIDGE_URL = "https://github.com/super4el2005/nihilist/releases/latest/download/bridge.rs";
+const BRIDGE_DOWNLOADS = "https://github.com/super4el2005/nihilist/releases/latest/download/";
+const BRIDGE_BINARIES = "macOS Apple Silicon — bridge-macos-arm64; macOS Intel — bridge-macos-x64; Linux x64 — bridge-linux-x64; Linux ARM64 — bridge-linux-arm64; Windows x64 — bridge-windows-x64.exe.";
 const I18N = {
   ru: {
     login: "Войти через Яндекс",
@@ -97,9 +98,8 @@ function promptText(port) {
     : "Build a NIHILIST preset for the open site based on the user's requirements. Choose a targeted edit or a full UI rebuild.";
   const steps = ru
     ? [
-        "Скачай один файл: " + BRIDGE_URL,
-        "Собери без Cargo: rustc --edition 2021 bridge.rs -C opt-level=3 -o bridge",
-        "Запусти ./bridge --port " + port + " как MCP-сервер по stdio. Если порт занят, выбери свободный порт на 127.0.0.1 и сообщи его пользователю.",
+        "Определи ОС и архитектуру машины, где будет запущен MCP. Скачай готовый бинарь NIHILIST Bridge, добавив к " + BRIDGE_DOWNLOADS + " подходящее имя файла. " + BRIDGE_BINARIES,
+        "На macOS/Linux сделай скачанный файл исполняемым через chmod +x. Подключи его абсолютный путь как команду MCP-сервера (транспорт stdio) с аргументами --port " + port + ". MCP-клиент сам запустит процесс. Если порт занят, выбери свободный порт на 127.0.0.1 и сообщи его пользователю.",
         "Дождись, пока пользователь нажмёт «Подключить MCP». Вызови snapshot для нужного host и изучи outline, styles и resources.",
         "Составь карту API для нужных функций. В Network или другом доступном сетевом инспекторе посмотри Fetch/XHR и запросы при обычных действиях пользователя. Для каждого действия запиши метод, путь, параметры или тело, форму ответа, требования к сессии, обработку ошибок и связь с состоянием интерфейса. resources из snapshot даёт только список URL. Если инспектора нет, используй доступный исходный код фронтенда или попроси обезличенные примеры запросов и ответов. Неподтверждённые операции оставь неподключёнными.",
         "Для небольшой задачи сохрани DOM и поведение сайта, добавив точечный CSS/JS с replaceStyles: false. Если требования охватывают много экранов или точечные правки слишком дороги, поставь replaceStyles: true, скрой исходный интерфейс и смонтируй свой корневой элемент через js. replaceStyles отключает стили, а DOM и JS сайта остаются. Дождись готовности DOM и сделай повторное применение безопасным: один корневой элемент и один набор обработчиков.",
@@ -107,9 +107,8 @@ function promptText(port) {
         "Вызови apply с host, css, js, replaceStyles и replacements. Проверь загрузку, повторное применение и нужные сценарии, используя чтение данных или тестовые записи для проверки. Затем вызови save_preset с теми же полями, названием и описанием. Укажи public: false, если пользователь не просил публиковать пресет."
       ]
     : [
-        "Download one file: " + BRIDGE_URL,
-        "Build it without Cargo: rustc --edition 2021 bridge.rs -C opt-level=3 -o bridge",
-        "Run ./bridge --port " + port + " as an MCP stdio server. If the port is busy, choose a free port on 127.0.0.1 and tell the user which port to enter.",
+        "Identify the OS and architecture of the machine that will run MCP. Download the prebuilt NIHILIST Bridge by appending the matching filename to " + BRIDGE_DOWNLOADS + ". " + BRIDGE_BINARIES,
+        "On macOS/Linux, make the downloaded file executable with chmod +x. Configure its absolute path as the stdio MCP server command with arguments --port " + port + ". The MCP client starts the process. If the port is busy, choose a free port on 127.0.0.1 and tell the user which port to enter.",
         "Wait until the user presses Connect MCP. Call snapshot for the target host and inspect outline, styles, and resources.",
         "Map the API calls behind the required features. Use Network or another available network inspector to observe Fetch/XHR and requests made during normal user actions. For each action, record the method, path, parameters or body, response shape, session requirements, error behavior, and how the response updates the UI. The snapshot resources field only lists URLs. If network inspection is unavailable, inspect the available frontend source or ask for redacted request and response examples. Leave unverified operations disconnected.",
         "For a small task, keep the site's DOM and behavior and add targeted CSS/JS with replaceStyles: false. If the scope spans many screens or targeted changes would take too long, set replaceStyles: true, hide the original UI, and mount your own root from js. replaceStyles disables styles while leaving the site's DOM and JS running. Wait for the DOM to be ready and make reapplication safe with one root and one set of event handlers.",

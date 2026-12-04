@@ -7,8 +7,46 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: ship-main
+  cancel-in-progress: false
+
 jobs:
+  bridge:
+    name: Bridge (${{ matrix.asset }})
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu, asset: bridge-linux-x64 }
+          - { runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, asset: bridge-linux-arm64 }
+          - { runner: macos-15-intel, target: x86_64-apple-darwin, asset: bridge-macos-x64 }
+          - { runner: macos-15, target: aarch64-apple-darwin, asset: bridge-macos-arm64 }
+          - { runner: windows-2022, target: x86_64-pc-windows-msvc, asset: bridge-windows-x64.exe }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Build and verify Bridge
+        shell: bash
+        env:
+          BRIDGE_TARGET: ${{ matrix.target }}
+          BRIDGE_ASSET: ${{ matrix.asset }}
+        run: |
+          set -euo pipefail
+          rustc --edition 2021 --target "$BRIDGE_TARGET" -C opt-level=3 -C strip=symbols bridge.rs -o "$BRIDGE_ASSET"
+          "./$BRIDGE_ASSET" --self-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+          if-no-files-found: error
+
   ship:
+    needs: bridge
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,6 +67,11 @@ jobs:
           cp "$BIN" marketplace
       - name: Pack the extension
         run: cd extension && zip -r ../nihilist-extension.zip .
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bridge-*
+          merge-multiple: true
+          path: bridge-bin
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -38,10 +81,10 @@ jobs:
           git push origin :refs/tags/current || true
           git tag -f current
           git push origin refs/tags/current
-          gh release create current marketplace bridge.rs nihilist-extension.zip \
+          gh release create current marketplace bridge.rs nihilist-extension.zip bridge-bin/bridge-* \
             --title "NIHILIST" \
             --latest \
-            --notes "Linux marketplace binary, bridge.rs, and the unpacked extension."
+            --notes "Linux marketplace binary, prebuilt NIHILIST Bridge for macOS, Linux and Windows, and the unpacked extension."
       - name: Install the binary
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
