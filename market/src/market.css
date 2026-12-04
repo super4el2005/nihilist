@@ -145,7 +145,6 @@ button { cursor: pointer; }
 .profile-heading h1 { font-size: clamp(36px, 5.2vw, 94px); line-height: 1; letter-spacing: -.055em; overflow-wrap: anywhere; min-width: 0; }
 .profile-library { margin-block: clamp(16px, 2vw, 36px) 14px; }
 .profile-library h2 { font-size: clamp(26px, 3vw, 54px); line-height: 1.05; letter-spacing: -.04em; }
-.profile-library p { margin-top: 6px; font-size: clamp(16px, 1.3vw, 24px); }
 .profile-list { display: grid; gap: 6px; list-style: none; padding: 0; }
 .profile-preset, .profile-empty {
   background: var(--card);

@@ -211,6 +211,16 @@ struct YaInfo {
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let db_path = std::env::var("DATABASE_PATH").unwrap_or_else(|_| "nihilist.db".to_string());
+    if std::env::args().nth(1).as_deref() == Some("--assign-existing-presets") {
+        match assign_existing_presets(&db_path) {
+            Ok((changed, total)) => println!("Assigned {changed} presets; all {total} presets belong to the sole account."),
+            Err(err) => {
+                eprintln!("nihilist: {err}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     let public_base = std::env::var("PUBLIC_BASE_URL").ok().filter(|base| !base.trim().is_empty());
     let base = public_base.as_deref().unwrap_or("http://127.0.0.1:8080").trim_end_matches('/').to_owned();
     let seo_base = public_base.as_deref().unwrap_or(seo::DEFAULT_ORIGIN).trim_end_matches('/').to_owned();
@@ -998,10 +1008,7 @@ fn render_my(lang: &str, user: &User, cards: &[Card]) -> String {
   <form method="post" action="/{lang}/logout" data-spa><button type="submit" class="pill"><span>{logout}</span></button></form>
 </div>
 <div class="profile-library">
-  <div>
-    <h2>{mine}</h2>
-    <p class="lead">{bridge}</p>
-  </div>
+  <h2>{mine}</h2>
   <a class="pill on" href="/{lang}/help" data-spa><span>{help}</span></a>
 </div>
 {list}
@@ -1009,7 +1016,6 @@ fn render_my(lang: &str, user: &User, cards: &[Card]) -> String {
         logout = t(lang, "logout"),
         mine = t(lang, "my"),
         name = esc(&user.name),
-        bridge = t(lang, "bridge_creation"),
         help = t(lang, "help"),
     )
 }
@@ -1114,7 +1120,6 @@ fn t(lang: &str, key: &str) -> &'static str {
         "all" => if en { "All" } else { "Все" },
         "more" => if en { "All presets" } else { "Все пресеты" },
         "results" => if en { "Results" } else { "Результаты" },
-        "bridge_creation" => if en { "Presets saved through NIHILIST Bridge appear here automatically." } else { "Пресеты, сохранённые через NIHILIST Bridge, появляются здесь автоматически." },
         "listed" => if en { "In catalog" } else { "В каталоге" },
         "private" => if en { "Private" } else { "Личный" },
         "help" => if en { "How to use" } else { "Как пользоваться" },
@@ -1127,6 +1132,32 @@ fn t(lang: &str, key: &str) -> &'static str {
         "oauth_missing" => if en { "Yandex sign-in needs YANDEX_CLIENT_ID and YANDEX_CLIENT_SECRET on the server." } else { "Вход через Яндекс заработает, когда на сервере будут YANDEX_CLIENT_ID и YANDEX_CLIENT_SECRET." },
         _ => "",
     }
+}
+
+const OWNER_MIGRATION: &str = "assign_existing_presets";
+const MIGRATIONS_TABLE: &str = "CREATE TABLE IF NOT EXISTS app_migrations (name TEXT PRIMARY KEY)";
+
+fn assign_existing_presets(path: &str) -> Result<(usize, i64), String> {
+    use rusqlite::{OpenFlags, TransactionBehavior};
+
+    let mut conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(|e| e.to_string())?;
+    conn.busy_timeout(Duration::from_secs(5)).map_err(|e| e.to_string())?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+    let (accounts, user_id): (i64, Option<i64>) = tx.query_row("SELECT COUNT(*), MIN(id) FROM users", [], |row| {
+        Ok((row.get(0)?, row.get(1)?))
+    }).map_err(|e| e.to_string())?;
+    let Some(user_id) = user_id.filter(|_| accounts == 1) else {
+        return Err(format!("expected exactly one account, found {accounts}"));
+    };
+
+    tx.execute_batch(MIGRATIONS_TABLE).map_err(|e| e.to_string())?;
+    let changed = tx.execute("UPDATE presets SET user_id = ?1 WHERE user_id IS NOT ?1", [user_id])
+        .map_err(|e| e.to_string())?;
+    let total = tx.query_row("SELECT COUNT(*) FROM presets WHERE user_id = ?1", [user_id], |row| row.get(0))
+        .map_err(|e| e.to_string())?;
+    tx.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES (?1)", [OWNER_MIGRATION]).map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok((changed, total))
 }
 
 fn open_db(path: &str) -> Result<Connection, String> {
@@ -1176,7 +1207,13 @@ fn open_db(path: &str) -> Result<Connection, String> {
         CREATE INDEX IF NOT EXISTS users_yandex ON users(yandex_id);",
     )
     .map_err(|e| e.to_string())?;
-    seed(&conn)?;
+    conn.execute_batch(MIGRATIONS_TABLE).map_err(|e| e.to_string())?;
+    let owner_migrated: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM app_migrations WHERE name = ?1)", [OWNER_MIGRATION], |row| row.get(0),
+    ).map_err(|e| e.to_string())?;
+    if !owner_migrated {
+        seed(&conn)?;
+    }
     Ok(conn)
 }
 
@@ -1246,7 +1283,7 @@ fn list_public(conn: &Connection, host: &str, q: &str, limit: i64) -> rusqlite::
          WHERE p.is_public = 1
            AND (?1 = '*' OR p.host = ?1 OR p.host = '*')
            AND (?2 = '' OR unicode_lower(p.name) LIKE ?2 ESCAPE '\\' OR unicode_lower(p.description) LIKE ?2 ESCAPE '\\')
-         ORDER BY p.user_id IS NOT NULL, p.id LIMIT ?3",
+         ORDER BY (p.user_id IS NOT NULL AND json_extract(p.payload, '$.artwork') IS NULL), p.id LIMIT ?3",
     )?;
     let rows = stmt.query_map(params![host, like, limit], map_card)?;
     rows.collect()
@@ -1257,7 +1294,7 @@ fn list_mine(conn: &Connection, user_id: i64) -> rusqlite::Result<Vec<Card>> {
         "SELECT p.id, p.host, p.name, p.description, p.is_public, COALESCE(u.name, ''),
                 json_extract(p.payload, '$.artwork')
          FROM presets p LEFT JOIN users u ON u.id = p.user_id
-         WHERE p.user_id = ?1 ORDER BY p.updated_at DESC LIMIT 50",
+         WHERE p.user_id = ?1 ORDER BY p.updated_at DESC, p.id DESC",
     )?;
     let rows = stmt.query_map(params![user_id], map_card)?;
     rows.collect()
