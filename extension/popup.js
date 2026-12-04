@@ -96,26 +96,28 @@ const text = (key) => (I18N[lang] || I18N.ru)[key];
 function promptText(port) {
   const ru = lang !== "en";
   const head = ru
-    ? "Ты подключаешь NIHILIST bridge и делаешь пресет, который полностью заменяет фронтенд открытого сайта."
-    : "You connect the NIHILIST bridge and build a preset that fully replaces the open site's frontend.";
+    ? "Создай пресет NIHILIST для открытого сайта по требованиям пользователя. Выбери точечную правку или полную замену интерфейса."
+    : "Build a NIHILIST preset for the open site based on the user's requirements. Choose a targeted edit or a full UI rebuild.";
   const steps = ru
     ? [
         "Скачай один файл: " + BRIDGE_URL,
         "Собери без Cargo: rustc --edition 2021 bridge.rs -C opt-level=3 -o bridge",
-        "Запусти ./bridge --port " + port + " и подключи его как MCP-сервер по stdio.",
-        "Если порт занят, сам займи свободный порт на 127.0.0.1, запусти bridge на нём и напиши человеку, какой номер вписать в расширение перед «Подключить MCP».",
-        "Дождись, пока человек нажмёт «Подключить MCP» на этом порту.",
-        "Вызови snapshot. По стилям и дереву страницы собери css, который заменяет внешний вид. Для полной замены поставь replaceStyles: true.",
-        "Вызови apply, проверь, что страница изменилась, затем save_preset с именем, host открытой вкладки и public: true."
+        "Запусти ./bridge --port " + port + " как MCP-сервер по stdio. Если порт занят, выбери свободный порт на 127.0.0.1 и сообщи его пользователю.",
+        "Дождись, пока пользователь нажмёт «Подключить MCP». Вызови snapshot для нужного host и изучи outline, styles и resources.",
+        "Составь карту API для нужных функций. В Network или другом доступном сетевом инспекторе посмотри Fetch/XHR и запросы при обычных действиях пользователя. Для каждого действия запиши метод, путь, параметры или тело, форму ответа, требования к сессии, обработку ошибок и связь с состоянием интерфейса. resources из snapshot даёт только список URL. Если инспектора нет, используй доступный исходный код фронтенда или попроси обезличенные примеры запросов и ответов. Неподтверждённые операции оставь неподключёнными.",
+        "Для небольшой задачи сохрани DOM и поведение сайта, добавив точечный CSS/JS с replaceStyles: false. Если требования охватывают много экранов или точечные правки слишком дороги, поставь replaceStyles: true, скрой исходный интерфейс и смонтируй свой корневой элемент через js. replaceStyles отключает стили, а DOM и JS сайта остаются. Дождись готовности DOM и сделай повторное применение безопасным: один корневой элемент и один набор обработчиков.",
+        "Построй новый интерфейс на подтверждённых API сайта. Вынеси запросы и преобразование ответов в небольшой слой API, вызывай его из соответствующих действий интерфейса, обрабатывай загрузку, пустые данные и ошибки. Используй обычную сессию браузера и штатные механизмы сайта. Не копируй токены, cookies или пользовательские ответы в код пресета. Для работы с реальными API оставь replacements пустым. Запросы, меняющие данные, привязывай к явным действиям пользователя.",
+        "Вызови apply с host, css, js, replaceStyles и replacements. Проверь загрузку, повторное применение и нужные сценарии, используя чтение данных или тестовые записи для проверки. Затем вызови save_preset с теми же полями, названием и описанием. Укажи public: false, если пользователь не просил публиковать пресет."
       ]
     : [
         "Download one file: " + BRIDGE_URL,
         "Build it without Cargo: rustc --edition 2021 bridge.rs -C opt-level=3 -o bridge",
-        "Run ./bridge --port " + port + " and connect it as an MCP stdio server.",
-        "If that port is busy, bind a free port on 127.0.0.1 yourself, start the bridge there, and tell the person which number to type in the extension before Connect MCP.",
-        "Wait until the person presses Connect MCP on that port.",
-        "Call snapshot. From the styles and outline, write CSS that replaces the look. For a full replacement set replaceStyles: true.",
-        "Call apply, check the page changed, then save_preset with a name, the open tab host, and public: true."
+        "Run ./bridge --port " + port + " as an MCP stdio server. If the port is busy, choose a free port on 127.0.0.1 and tell the user which port to enter.",
+        "Wait until the user presses Connect MCP. Call snapshot for the target host and inspect outline, styles, and resources.",
+        "Map the API calls behind the required features. Use Network or another available network inspector to observe Fetch/XHR and requests made during normal user actions. For each action, record the method, path, parameters or body, response shape, session requirements, error behavior, and how the response updates the UI. The snapshot resources field only lists URLs. If network inspection is unavailable, inspect the available frontend source or ask for redacted request and response examples. Leave unverified operations disconnected.",
+        "For a small task, keep the site's DOM and behavior and add targeted CSS/JS with replaceStyles: false. If the scope spans many screens or targeted changes would take too long, set replaceStyles: true, hide the original UI, and mount your own root from js. replaceStyles disables styles while leaving the site's DOM and JS running. Wait for the DOM to be ready and make reapplication safe with one root and one set of event handlers.",
+        "Build the new interface on the site's verified APIs. Put requests and response mapping in a small API layer, invoke it from the corresponding UI actions, and handle loading, empty data, and errors. Use the existing browser session and the site's normal request mechanisms. Keep tokens, cookies, and user response data out of the preset code. Leave replacements empty when using live APIs. Send state-changing requests only in response to explicit user actions.",
+        "Call apply with host, css, js, replaceStyles, and replacements. Check loading, reapplication, and the required flows using read-only requests or test records for verification. Then call save_preset with the same fields, a name, and a description. Set public: false unless the user asked to publish the preset."
       ];
   return head + "\n" + steps.map((line, i) => (i + 1) + ". " + line).join("\n");
 }
