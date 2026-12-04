@@ -70,7 +70,7 @@ struct Card {
     description: String,
     public: bool,
     author: String,
-    css: String,
+    artwork: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -89,6 +89,7 @@ struct PresetCard {
     #[serde(rename = "public")]
     public: bool,
     author: String,
+    artwork: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -100,6 +101,7 @@ struct PresetOut {
     #[serde(rename = "public")]
     public: bool,
     author: String,
+    artwork: Option<String>,
     css: String,
     js: String,
     #[serde(rename = "replaceStyles")]
@@ -245,6 +247,7 @@ async fn main() {
     let router = Router::new()
         .route("/", get(root))
         .route("/health", get(health))
+        .route("/art/{file}", get(artwork))
         .route("/auth/callback", get(callback))
         .route("/api/me", get(api_me))
         .route("/api/presets", get(api_list).post(api_create))
@@ -338,7 +341,7 @@ async fn catalog(State(app): State<App>, Path(lang): Path<String>, Query(q): Que
             return res;
         }
     }
-    let cards = match app.db(|conn| list_showcase(conn, platform, &search)) {
+    let cards = match app.db(|conn| list_public(conn, if q.platform.is_empty() { "*" } else { platform }, &search)) {
         Ok(cards) => cards,
         Err(err) => return server_err(err),
     };
@@ -738,10 +741,8 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
         format!("<a class=\"pill on\" href=\"/{lang}/login\"><span>{}</span></a>", t(lang, "login"))
     };
     let next_theme = if theme == "dark" { "light" } else { "dark" };
-    let mine = if user.is_some() {
+    let mine = {
         format!("<a class=\"pill\" href=\"/{lang}/my\" data-spa><span>{}</span></a>", t(lang, "my"))
-    } else {
-        String::new()
     };
     format!(
         r#"<!doctype html>
@@ -758,14 +759,14 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
   <a class="brand" href="/{lang}" data-spa>{logo}</a>
   <span class="div">/</span>
   <nav class="links">
-    <a class="pill on" href="/{lang}" data-spa><span>{catalog}</span></a>
+    <a class="pill catalog-link" href="/{lang}" data-spa><span>{catalog}</span></a>
     {mine}
   </nav>
   <form class="search" data-spa action="/{lang}" method="get">
-    <input type="search" name="q" placeholder="" aria-label="{search}">
+    <input type="search" name="q" maxlength="80" aria-label="{search}">
     <button type="submit" aria-label="{search}">{search_ico}</button>
   </form>
-  <a class="icon" href="/{lang}/theme?theme={next_theme}&amp;back=/{lang}" aria-label="{theme_label}">{moon}</a>
+  <a class="icon theme-link" href="/{lang}/theme?theme={next_theme}&amp;back=/{lang}" aria-label="{theme_label}">{moon}</a>
   <span class="div">/</span>
   <a class="lang" href="/{other}">{other_label}</a>
   {account}
@@ -797,7 +798,6 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
 }
 
 fn render_catalog(lang: &str, q: &str, platform: &str, cards: &[Card]) -> String {
-    let _ = q;
     let mut platforms = String::new();
     for (id, label, icon) in [
         ("music.yandex.ru", "Я.Музыка", ICO_MUSIC),
@@ -808,38 +808,31 @@ fn render_catalog(lang: &str, q: &str, platform: &str, cards: &[Card]) -> String
     ] {
         let on = if platform == id { " on" } else { "" };
         platforms.push_str(&format!(
-            "<a class=\"plat{on}\" href=\"/{lang}?platform={id}\" data-spa><i>{icon}</i><b>{label}</b></a>",
+            "<a class=\"plat{on}\" href=\"/{lang}?platform={id}{search}\" data-spa><i>{icon}</i><b>{label}</b></a>",
             on = on,
             lang = lang,
             id = id,
             icon = icon,
             label = label,
+            search = if q.is_empty() { String::new() } else { format!("&amp;q={}", qenc(q)) },
         ));
     }
     let open = t(lang, "open");
-    let mut hero = String::from("<div class=\"hero\">");
+    let featured = if cards.len() >= 5 { " featured" } else { "" };
+    let mut hero = format!("<div class=\"hero{featured}\" style=\"--count:{}\">", cards.len().clamp(1, 5));
     let mut strip = String::new();
     for (i, card) in cards.iter().enumerate() {
-        let _ = &card.css;
-        let face = scene(i);
         let name = esc(&card.name);
-        let action = if i == 1 { open } else { "→" };
+        let art = if i < 5 { hero_cover(card.artwork.as_deref(), i) } else { cover(card.artwork.as_deref()) };
+        let id = card.id;
         if i < 5 {
+            let action = if i == 1 { open } else { "→" };
             hero.push_str(&format!(
-                "<a class=\"shot\" href=\"/{lang}/preset/{id}\" data-spa>{face}<span class=\"shot-cap\"><b>{name}</b><em class=\"act\">{action}</em></span></a>",
-                lang = lang,
-                id = card.id,
-                face = face,
-                name = name,
-                action = action,
+                r#"<a class="shot" href="/{lang}/preset/{id}" data-spa><span class="screen">{art}</span><span class="shot-cap"><b>{name}</b><em>{action}</em></span></a>"#
             ));
         } else {
             strip.push_str(&format!(
-                "<a class=\"tile s{n}\" href=\"/{lang}/preset/{id}\" data-spa><span class=\"tile-cap\"><b>{name}</b><em>→</em></span></a>",
-                n = i,
-                lang = lang,
-                id = card.id,
-                name = name,
+                r#"<a class="tile" href="/{lang}/preset/{id}" data-spa>{art}<span class="tile-cap"><b>{name}</b><em>→</em></span></a>"#
             ));
         }
     }
@@ -847,24 +840,30 @@ fn render_catalog(lang: &str, q: &str, platform: &str, cards: &[Card]) -> String
     let strip = if strip.is_empty() {
         String::new()
     } else {
-        format!("<div class=\"strip-wrap\"><button type=\"button\" data-scroll=\"-280\" aria-label=\"prev\">‹</button><div class=\"strip\" id=\"strip\">{strip}</div><button type=\"button\" data-scroll=\"280\" aria-label=\"next\">›</button></div>")
+        format!(r#"<div class="strip-wrap"><button type="button" data-scroll="-1" aria-label="Previous">‹</button><div class="strip" id="strip">{strip}</div><button type="button" data-scroll="1" aria-label="Next">›</button></div>"#)
     };
-    let empty = if cards.is_empty() {
-        format!("<p class=\"empty\">{}</p>", t(lang, "empty"))
-    } else {
-        String::new()
-    };
-    format!("<section class=\"platforms\">{platforms}</section>{hero}{strip}{empty}")
+    if cards.is_empty() {
+        hero = format!(r#"<p class="empty">{}</p>"#, t(lang, "empty"));
+    }
+    format!(r#"<nav class="platforms">{platforms}</nav>{hero}{strip}"#)
 }
 
-fn scene(index: usize) -> &'static str {
-    match index % 9 {
-        0 => r#"<div class="screen s0"><div class="win play"><div class="cover"></div><div class="rows"><i></i><i></i><i></i><i></i></div><b class="dot"></b></div></div>"#,
-        1 => r#"<div class="screen s1"><div class="win cine"><div class="chrome"></div><div class="land"></div><div class="bar"></div><div class="thumbs"><i></i><i></i><i></i></div></div></div>"#,
-        2 => r#"<div class="screen s2"><div class="win code"><div class="side"><i></i><i></i><i></i><i></i><i></i></div><div class="stage"></div></div></div>"#,
-        3 => r#"<div class="screen s3"><div class="win find"><div class="q"></div><div class="mount"></div></div></div>"#,
-        _ => r#"<div class="screen s4"><div class="win mono"><div class="bust"></div><div class="side"><i></i><i></i><i></i><i></i></div><b class="dot"></b></div></div>"#,
-    }
+fn hero_cover(artwork: Option<&str>, position: usize) -> String {
+    let Some(url) = artwork else { return String::new() };
+    let portrait = match url {
+        "/art/cinema.webp" if position == 1 => "/art/cinema-feature.webp",
+        "/art/cinema.webp" => "/art/cinema-portrait.webp",
+        "/art/alpenglow.webp" => "/art/alpenglow-portrait.webp",
+        "/art/graphite.webp" => "/art/graphite-portrait.webp",
+        "/art/focus.webp" => "/art/focus-portrait.webp",
+        "/art/mono.webp" => "/art/mono-portrait.webp",
+        _ => return cover(Some(url)),
+    };
+    format!(r#"<img class="portrait" src="{portrait}" alt="" decoding="async">"#)
+}
+
+fn cover(artwork: Option<&str>) -> String {
+    artwork.map_or_else(String::new, |url| format!(r#"<img src="{}" alt="" decoding="async">"#, esc(url)))
 }
 
 fn render_my(lang: &str, user: &User, cards: &[Card]) -> String {
@@ -918,11 +917,13 @@ fn render_my(lang: &str, user: &User, cards: &[Card]) -> String {
 fn render_preset(lang: &str, preset: &PresetOut) -> String {
     format!(
         r#"<article class="detail">
+<div class="detail-art">{}</div>
 <h1>{}</h1>
 <p class="lead">{} · {}</p>
 <p>{}</p>
 <pre>{}</pre>
 </article>"#,
+        cover(preset.artwork.as_deref()),
         esc(&preset.name),
         esc(&preset.host),
         esc(if preset.author.is_empty() { "NIHILIST" } else { preset.author.as_str() }),
@@ -946,11 +947,11 @@ fn render_login(lang: &str, app: &App, missing: bool) -> String {
 fn blurb(lang: &str, name: &str, description: &str) -> String {
     if lang == "en" {
         match name {
-            "Пресет Никиты" => "Warm full restyle for Yandex Music.".to_string(),
-            "Кинотеатр" => "Letterboxed cinema look for any site.".to_string(),
+            "Альпенглоу" => "Golden-hour palette for Yandex Music.".to_string(),
+            "Кинотеатр" => "Dark cinema palette with scarlet accents.".to_string(),
             "Graphite" => "Dark graphite interface.".to_string(),
-            "Фокус" => "Drops side chrome and leaves the page in green.".to_string(),
-            "Монохром" => "Monochrome replacement for any site.".to_string(),
+            "Фокус" => "A calm, light palette with forest-green accents.".to_string(),
+            "Монохром" => "Grayscale media with a violet accent.".to_string(),
             "Архитектура" => "Stone and paper.".to_string(),
             "Океан" => "Deep water palette.".to_string(),
             "Натура" => "Leaf and soil.".to_string(),
@@ -1056,42 +1057,72 @@ fn open_db(path: &str) -> Result<Connection, String> {
 }
 
 fn seed(conn: &Connection) -> Result<(), String> {
-    let count: i64 = conn.query_row("SELECT COUNT(*) FROM presets", [], |row| row.get(0)).map_err(|e| e.to_string())?;
-    if count > 0 {
-        return Ok(());
-    }
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
     let now = now();
-    let rows = [
-        ("music.yandex.ru", "Пресет Никиты", "Тёплый плеер для Яндекс Музыки.", SEED_GOLD),
-        ("*", "Кинотеатр", "Кадр, красный свет, без боковых панелей.", SEED_CINEMA),
-        ("*", "Graphite", "Графит и синий акцент.", SEED_GRAPHITE),
-        ("*", "Фокус", "Оставляет содержание и убирает шум.", SEED_FOCUS),
-        ("*", "Монохром", "Чёрно-белый фронтенд для любого сайта.", SEED_MONO),
-        ("*", "Архитектура", "Камень, бумага, чёткая сетка.", SEED_STONE),
-        ("*", "Океан", "Глубокая вода.", SEED_SEA),
-        ("*", "Натура", "Лист и земля.", SEED_LEAF),
-        ("*", "Неон", "Ночной город.", SEED_NEON),
-    ];
-    for (host, name, description, css) in rows {
-        let payload = json!({ "css": css, "js": "", "replaceStyles": true, "replacements": [] }).to_string();
-        conn.execute(
-            "INSERT INTO presets (user_id, host, name, description, is_public, payload, created_at, updated_at) VALUES (NULL, ?1, ?2, ?3, 1, ?4, ?5, ?5)",
-            params![host, name, description, payload, now],
-        )
-        .map_err(|e| e.to_string())?;
+    for (slug, host, name, legacy, description, colors, extra) in [
+        ("alpenglow", "music.yandex.ru", "Альпенглоу", "Пресет Никиты", "Яндекс Музыка в оттенках горного заката.", ["#191209", "#292016", "#fff1d2", "#ffcb48"], ""),
+        ("cinema", "*", "Кинотеатр", "Кинотеатр", "Тёмная палитра и алые акценты.", ["#16090d", "#271117", "#ffe4e7", "#ff6376"], "video{filter:contrast(1.08) saturate(1.12)}"),
+        ("graphite", "*", "Graphite", "Graphite", "Графитовый интерфейс с синим акцентом.", ["#121823", "#202a3b", "#e7eefb", "#8eb4ff"], ""),
+        ("focus", "*", "Фокус", "Фокус", "Светлая палитра с хвойными акцентами.", ["#eff6ef", "#dcebe1", "#182d21", "#246c46"], ""),
+        ("mono", "*", "Монохром", "Монохром", "Чёрно-белые изображения и сиреневый акцент.", ["#19151e", "#292132", "#f7effa", "#d9b8ff"], "img,video{filter:grayscale(1)}"),
+        ("architecture", "*", "Архитектура", "Архитектура", "Бетон, бумага и тёплый камень.", ["#f1ebe2", "#e4d9ca", "#302821", "#805032"], ""),
+        ("ocean", "*", "Океан", "Океан", "Глубокий синий и морская пена.", ["#092331", "#103746", "#e3f7ff", "#72e0df"], ""),
+        ("nature", "*", "Натура", "Натура", "Мягкая природная палитра.", ["#edf3e3", "#dde9d0", "#243321", "#426a29"], ""),
+        ("neon", "*", "Неон", "Неон", "Ночной интерфейс с акцентом фуксии.", ["#120b25", "#25133e", "#f7eafd", "#ff87e2"], ""),
+    ] {
+        let [bg, surface, fg, accent] = colors;
+        let css = format!("html,body{{background-color:{bg}!important;color:{fg}!important}}header,nav,aside,footer,[role=dialog],input,textarea,select{{background-color:{surface}!important;color:{fg}!important}}button{{color:{fg}!important}}a[href],:focus-visible{{color:{accent}!important;outline-color:{accent}!important}}{extra}");
+        let artwork = format!("/art/{slug}.webp");
+        let payload = json!({ "css": css, "js": "", "replaceStyles": false, "replacements": [], "artwork": artwork }).to_string();
+        let changed = tx.execute(
+            "UPDATE presets SET host=?1, name=?2, description=?3, payload=?4, updated_at=?5
+             WHERE user_id IS NULL AND (name=?6 OR json_extract(payload, '$.artwork')=?7) AND payload<>?4",
+            params![host, name, description, payload, now, legacy, artwork],
+        ).map_err(|e| e.to_string())?;
+        if changed == 0 {
+            tx.execute(
+                "INSERT INTO presets (user_id, host, name, description, is_public, payload, created_at, updated_at)
+                 SELECT NULL, ?1, ?2, ?3, 1, ?4, ?5, ?5 WHERE NOT EXISTS
+                 (SELECT 1 FROM presets WHERE user_id IS NULL AND json_extract(payload, '$.artwork')=?6)",
+                params![host, name, description, payload, now, artwork],
+            ).map_err(|e| e.to_string())?;
+        }
     }
-    Ok(())
+    tx.commit().map_err(|e| e.to_string())
+}
+
+async fn artwork(Path(file): Path<String>) -> Response {
+    let bytes: &[u8] = match file.as_str() {
+        "alpenglow.webp" => include_bytes!("art/alpenglow.webp"),
+        "alpenglow-portrait.webp" => include_bytes!("art/alpenglow-portrait.webp"),
+        "cinema.webp" => include_bytes!("art/cinema.webp"),
+        "cinema-feature.webp" => include_bytes!("art/cinema-feature.webp"),
+        "cinema-portrait.webp" => include_bytes!("art/cinema-portrait.webp"),
+        "graphite.webp" => include_bytes!("art/graphite.webp"),
+        "graphite-portrait.webp" => include_bytes!("art/graphite-portrait.webp"),
+        "focus.webp" => include_bytes!("art/focus.webp"),
+        "focus-portrait.webp" => include_bytes!("art/focus-portrait.webp"),
+        "mono.webp" => include_bytes!("art/mono.webp"),
+        "mono-portrait.webp" => include_bytes!("art/mono-portrait.webp"),
+        "architecture.webp" => include_bytes!("art/architecture.webp"),
+        "ocean.webp" => include_bytes!("art/ocean.webp"),
+        "nature.webp" => include_bytes!("art/nature.webp"),
+        "neon.webp" => include_bytes!("art/neon.webp"),
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    };
+    ([(header::CONTENT_TYPE, "image/webp"), (header::CACHE_CONTROL, "public, max-age=86400")], bytes).into_response()
 }
 
 fn list_public(conn: &Connection, host: &str, q: &str) -> rusqlite::Result<Vec<Card>> {
     let like = if q.is_empty() { String::new() } else { like_contains(q) };
     let mut stmt = conn.prepare_cached(
-        "SELECT p.id, p.host, p.name, p.description, p.is_public, COALESCE(u.name, '')
+        "SELECT p.id, p.host, p.name, p.description, p.is_public, COALESCE(u.name, ''),
+                json_extract(p.payload, '$.artwork')
          FROM presets p LEFT JOIN users u ON u.id = p.user_id
          WHERE p.is_public = 1
            AND (?1 = '*' OR p.host = ?1 OR p.host = '*')
            AND (?2 = '' OR p.name LIKE ?2 ESCAPE '\\' OR p.description LIKE ?2 ESCAPE '\\')
-         ORDER BY p.id LIMIT 200",
+         ORDER BY p.user_id IS NOT NULL, p.id LIMIT 200",
     )?;
     let rows = stmt.query_map(params![host, like], map_card)?;
     rows.collect()
@@ -1099,7 +1130,8 @@ fn list_public(conn: &Connection, host: &str, q: &str) -> rusqlite::Result<Vec<C
 
 fn list_mine(conn: &Connection, user_id: i64) -> rusqlite::Result<Vec<Card>> {
     let mut stmt = conn.prepare_cached(
-        "SELECT p.id, p.host, p.name, p.description, p.is_public, COALESCE(u.name, '')
+        "SELECT p.id, p.host, p.name, p.description, p.is_public, COALESCE(u.name, ''),
+                json_extract(p.payload, '$.artwork')
          FROM presets p LEFT JOIN users u ON u.id = p.user_id
          WHERE p.user_id = ?1 ORDER BY p.updated_at DESC LIMIT 50",
     )?;
@@ -1115,27 +1147,8 @@ fn map_card(row: &rusqlite::Row<'_>) -> rusqlite::Result<Card> {
         description: row.get(3)?,
         public: row.get::<_, i64>(4)? != 0,
         author: row.get(5)?,
-        css: String::new(),
+        artwork: row.get(6)?,
     })
-}
-
-fn list_showcase(conn: &Connection, host: &str, q: &str) -> rusqlite::Result<Vec<Card>> {
-    let like = if q.is_empty() { String::new() } else { like_contains(q) };
-    let mut stmt = conn.prepare_cached(
-        "SELECT p.id, p.host, p.name, p.description, p.is_public, COALESCE(u.name, ''),
-                COALESCE(substr(json_extract(p.payload, '$.css'), 1, 2400), '')
-         FROM presets p LEFT JOIN users u ON u.id = p.user_id
-         WHERE p.is_public = 1
-           AND (?1 = '*' OR p.host = ?1 OR p.host = '*')
-           AND (?2 = '' OR p.name LIKE ?2 ESCAPE '\\' OR p.description LIKE ?2 ESCAPE '\\')
-         ORDER BY p.id LIMIT 24",
-    )?;
-    let rows = stmt.query_map(params![host, like], |row| {
-        let mut card = map_card(row)?;
-        card.css = row.get(6)?;
-        Ok(card)
-    })?;
-    rows.collect()
 }
 
 fn load_preset(conn: &Connection, id: i64, owner: Option<i64>) -> rusqlite::Result<Option<PresetOut>> {
@@ -1171,6 +1184,7 @@ fn load_preset(conn: &Connection, id: i64, owner: Option<i64>) -> rusqlite::Resu
         description,
         public: public != 0,
         author,
+        artwork: value.get("artwork").and_then(Value::as_str).map(str::to_owned),
         css: value.get("css").and_then(Value::as_str).unwrap_or("").to_string(),
         js: value.get("js").and_then(Value::as_str).unwrap_or("").to_string(),
         replace_styles: value.get("replaceStyles").and_then(Value::as_bool).unwrap_or(false),
@@ -1285,6 +1299,7 @@ fn card_json(card: &Card) -> PresetCard {
         description: card.description.clone(),
         public: card.public,
         author: card.author.clone(),
+        artwork: card.artwork.clone(),
     }
 }
 
@@ -1477,112 +1492,26 @@ const ICO_VK: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hid
 const ICO_SPOTIFY: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm4.1 13.1a.6.6 0 0 1-.8.2c-2.3-1.4-5.1-1.7-8.5-.9a.6.6 0 1 1-.3-1.2c3.7-.8 6.9-.5 9.4 1.1.3.2.4.5.2.8zm1.2-2.6a.7.7 0 0 1-1 .2c-2.6-1.6-6.6-2.1-9.7-1.1a.7.7 0 0 1-.4-1.4c3.5-1.1 8-.6 11 1.3.3.2.4.6.1 1zm.1-2.7C14.4 9 9.5 8.8 7 9.6a.8.8 0 1 1-.5-1.6c2.9-.9 8.3-.7 11.6 1.2a.8.8 0 0 1-.7 1.4z"/></svg>"#;
 const ICO_TELEGRAM: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.5 4.5 3.7 11c-1.1.4-1.1 1.1-.2 1.4l4.3 1.3 1.7 5.1c.2.6.1.8.7.8.4 0 .6-.2.8-.4l2.4-2.3 4.4 3.2c.8.4 1.4.2 1.6-.8l2.9-13.4c.3-1.2-.4-1.7-1.8-1.4zM9.2 13.7l8.6-5.4c.4-.3.8-.1.5.2l-7.3 6.6-.3 3.1-1.5-4.5z"/></svg>"#;
 const ICO_YOUTUBE: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M22 12.2s0-3.2-.4-4.6c-.2-.9-.9-1.6-1.8-1.8C18.2 5.4 12 5.4 12 5.4s-6.2 0-7.8.4c-.9.2-1.6.9-1.8 1.8C2 9 2 12.2 2 12.2s0 3.2.4 4.6c.2.9.9 1.6 1.8 1.8 1.6.4 7.8.4 7.8.4s6.2 0 7.8-.4c.9-.2 1.6-.9 1.8-1.8.4-1.4.4-4.6.4-4.6zM10 15.5v-6.6l5.2 3.3-5.2 3.3z"/></svg>"#;
-const SEED_GOLD: &str = "html,body{background:#1a1206!important;color:#f6e7c1!important}body *{font-family:Georgia,serif!important;border-color:#6b4b16!important}a,button{background:#e0a106!important;color:#1a1206!important}img,video{filter:sepia(.45) saturate(1.3)!important}header,nav,aside{background:#2a1c08!important}";
-const SEED_CINEMA: &str = "html,body{background:#140206!important;color:#f4d7d7!important}body{box-shadow:inset 0 48px #070003,inset 0 -48px #070003!important}body *{font-family:Georgia,serif!important}a{color:#ffb4b4!important}img,video{filter:saturate(1.4) contrast(1.15)!important}aside,nav{display:none!important}";
-const SEED_GRAPHITE: &str = "html,body{background:#121417!important;color:#d5dbe3!important}body *{font-family:ui-monospace,monospace!important;border-radius:0!important}a,button{background:#2f6bff!important;color:#fff!important}header,nav,aside,footer{background:#0c0e12!important}";
-const SEED_FOCUS: &str = "html,body{background:#f3f7ef!important;color:#16301c!important}body *{font-family:Georgia,serif!important}aside,nav,[role=complementary],footer{display:none!important}a{color:#1f7a3a!important}img{filter:saturate(.8)!important}";
-const SEED_MONO: &str = "html,body{background:#f4f4f4!important;color:#111!important}body *{font-family:Georgia,serif!important;border-radius:0!important}img,video,canvas{filter:grayscale(1) contrast(1.15)!important}a,button{background:#111!important;color:#fff!important}header,nav{background:#fff!important}";
-const SEED_STONE: &str = "html,body{background:#e7e1d6!important;color:#2b2722!important}body *{font-family:Georgia,serif!important}a{color:#6d5a45!important}img{filter:sepia(.35)!important}header,nav{background:#d9d0c1!important}";
-const SEED_SEA: &str = "html,body{background:#062033!important;color:#d5f1ff!important}body *{font-family:Georgia,serif!important}a,button{background:#1aa6c1!important;color:#04202a!important}img,video{filter:hue-rotate(160deg) saturate(1.2)!important}";
-const SEED_LEAF: &str = "html,body{background:#e7f2df!important;color:#1d3a22!important}body *{font-family:Georgia,serif!important}a,button{background:#2f8f4e!important;color:#fff!important}img{filter:saturate(1.25)!important}";
-const SEED_NEON: &str = "html,body{background:#070014!important;color:#f5e9ff!important}body *{font-family:ui-sans-serif,system-ui!important}a,button{background:#ff2bd6!important;color:#170014!important;box-shadow:0 0 18px #7cf8ff!important}img,video{filter:saturate(1.6) contrast(1.1)!important}";
 
-const CSS: &str = r#"
-:root{color-scheme:light;--bg:#fff;--fg:#111;--muted:#5e5e5e;--line:#111;--accent:#d6ff3f;--accent-fg:#111;--card:#f6f6f6}
-html[data-theme=dark]{color-scheme:dark;--bg:#070707;--fg:#f4f4f4;--muted:#bdbdbd;--line:#2a2a2a;--accent:#2f6bff;--accent-fg:#fff;--card:#141414}
-*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--fg)}
-body{font:15px/1.2 Manrope,"Avenir Next","Segoe UI",sans-serif;min-height:100vh}
-a{color:inherit;text-decoration:none}button,input,textarea{font:inherit;color:inherit}
-.top{display:flex;align-items:center;gap:12px;height:72px;padding:0 28px;position:sticky;top:0;background:var(--bg);z-index:5}
-.lockup{display:flex;align-items:center;gap:8px;height:34px}
-.mark{height:30px;width:auto;display:block}.word{height:15px;width:auto;display:block}
-.div{font-weight:500;font-size:22px;line-height:1;opacity:.9}
-.links{display:flex;gap:8px}
-.pill{display:inline-flex;align-items:center;height:36px;padding:0 16px;border:1.5px solid var(--line);background:var(--bg);font-weight:800;font-size:15px;letter-spacing:-.03em;transform:skewX(-16deg);border-radius:3px;cursor:pointer}
-.pill span{transform:skewX(16deg)}
-.pill.on{background:var(--accent);color:var(--accent-fg);border-color:transparent}
-.search{flex:1;display:flex;align-items:center;gap:8px;height:36px;border-bottom:1.5px solid var(--line);min-width:80px}
-.search input{flex:1;width:100%;border:0;background:transparent;padding:0;outline:none}
-.search button{border:0;background:transparent;padding:0 2px;cursor:pointer;display:grid}
-.icon{width:28px;height:28px;display:grid;place-items:center}
-.lang{font-weight:800;font-size:13px;letter-spacing:.04em}.who{font-weight:800}
-.platforms{display:flex;gap:12px;padding:6px 28px 0;overflow:auto}
-.plat{display:flex;align-items:center;gap:8px;height:48px;padding:0 18px;border:1.5px solid var(--line);background:var(--bg);font-weight:800;font-size:16px;white-space:nowrap;transform:skewX(-18deg);border-radius:2px}
-.plat i,.plat b{transform:skewX(18deg);font-weight:800}
-.plat i{width:18px;height:18px;display:grid}
-.plat.on{background:var(--accent);color:var(--accent-fg);border-color:transparent}
-.hero{display:flex;height:min(62vh,560px);padding:18px 24px 0;overflow:hidden}
-.shot{position:relative;flex:1 1 0;min-width:0;margin-left:-2.4%;height:100%;border-radius:32px;overflow:hidden;transform:skewX(-8deg);background:#111;color:#fff;box-shadow:0 18px 40px rgba(0,0,0,.18)}
-.shot:first-child{margin-left:0}
-.shot:nth-child(1){z-index:1}.shot:nth-child(2){z-index:2}.shot:nth-child(3){z-index:3}.shot:nth-child(4){z-index:4}.shot:nth-child(5){z-index:5}
-.screen{position:absolute;inset:0 0 62px 0;overflow:hidden}
-.shot-cap{position:absolute;left:0;right:0;bottom:0;z-index:2;height:62px;display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:0 22% 0 8%;background:#070707;color:#fff}
-.shot-cap b,.shot-cap em{transform:skewX(8deg)}
-.shot-cap b{font-size:clamp(16px,1.5vw,28px);font-weight:800;letter-spacing:-.04em;line-height:1}
-.shot-cap em{font-style:normal;background:var(--accent);color:var(--accent-fg);min-width:34px;height:32px;padding:0 10px;display:grid;place-items:center;font-weight:800;font-size:16px}
-.win{position:absolute;border-radius:16px;overflow:hidden;box-shadow:0 14px 30px rgba(0,0,0,.28)}
-.s0{background:linear-gradient(155deg,#ffe566 0%,#ffb000 30%,#ff7a18 62%,#9a3412 100%)}
-.s0 .play{left:9%;right:7%;top:7%;bottom:6%;background:#161616;display:grid;grid-template-columns:1.15fr .85fr;padding:8px;gap:8px}
-.s0 .cover{border-radius:8px;background:linear-gradient(165deg,#f8e7b0,#e8943a 42%,#7c2d12 80%)}
-.s0 .rows i{display:block;height:12%;margin:7% 6% 0;border-radius:4px;background:#2c2c2c}
-.s0 .dot{position:absolute;left:12%;bottom:10%;width:28px;height:28px;border-radius:50%;background:#d6ff3f}
-.s1{background:linear-gradient(160deg,#ff5a3c,#c8102e 55%,#5a0012)}
-.s1 .cine{left:8%;right:6%;top:6%;bottom:5%;background:#f7f7f7}
-.s1 .chrome{height:16%;background:#fff;box-shadow:inset 0 -1px #e5e5e5}
-.s1 .land{height:42%;background:linear-gradient(180deg,#ffd27a 0%,#ef6b4a 38%,#1e4d86 70%,#0b1e33)}
-.s1 .bar{height:7px;margin:7% 8% 0;border-radius:99px;background:#ececec;position:relative}
-.s1 .bar:after{content:"";position:absolute;left:0;top:0;bottom:0;width:46%;border-radius:99px;background:#ff3b30}
-.s1 .thumbs{display:flex;gap:6px;padding:7% 8% 0}
-.s1 .thumbs i{flex:1;height:28px;border-radius:6px;background:linear-gradient(160deg,#444,#c45a3a)}
-.s2{background:linear-gradient(155deg,#7ec8ff,#2f6bff 45%,#12306b)}
-.s2 .code{left:8%;right:6%;top:8%;bottom:6%;background:#10141c;display:grid;grid-template-columns:.7fr 1.3fr}
-.s2 .side{background:#0c1016;padding:10px 8px}
-.s2 .side i{display:block;height:8px;margin:0 0 8px;border-radius:3px;background:#2f6bff}
-.s2 .side i:nth-child(odd){width:70%;background:#243044}
-.s2 .stage{margin:10px;border-radius:8px;background:linear-gradient(160deg,#d7dde6,#6d7c90 40%,#1c2430)}
-.s3{background:linear-gradient(155deg,#b6ff7a,#16a34a 50%,#064e3b)}
-.s3 .find{left:14%;right:12%;top:10%;bottom:8%;background:#f4f7f2}
-.s3 .q{height:18%;margin:8%;border-radius:99px;background:#fff;box-shadow:0 0 0 1px #d9e4d4}
-.s3 .mount{height:58%;margin:0 8%;border-radius:8px;background:linear-gradient(180deg,#e8eef2,#8fb9c9 35%,#2f6b4f 70%,#16331f)}
-.s4{background:linear-gradient(155deg,#d9b8ff,#7c3aed 42%,#3b0764)}
-.s4 .mono{left:10%;right:8%;top:7%;bottom:6%;background:#1a1024;display:grid;grid-template-columns:1fr .7fr;padding:8px}
-.s4 .bust{border-radius:10px;background:radial-gradient(circle at 50% 35%,#f2f2f2,#6b6b6b 55%,#111)}
-.s4 .side i{display:block;height:10px;margin:8px 6px;border-radius:3px;background:#3a2a55}
-.s4 .dot{position:absolute;right:18%;bottom:12%;width:26px;height:26px;border-radius:50%;background:#c4b5fd}
-.strip-wrap{display:flex;align-items:center;gap:10px;padding:16px 18px 28px}
-.strip{display:flex;gap:14px;overflow:auto;scroll-behavior:smooth;flex:1}
-.strip-wrap>button{width:34px;height:34px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);cursor:pointer;flex:none}
-.tile{position:relative;flex:0 0 280px;height:112px;border-radius:18px;overflow:hidden;color:#fff}
-.tile.s5{background:linear-gradient(120deg,#efe8dc,#8d8478 45%,#d5cfc3)}
-.tile.s6{background:linear-gradient(120deg,#9fd6ea,#0e7490 40%,#083344)}
-.tile.s7{background:linear-gradient(120deg,#d9f99d,#16a34a 50%,#14532d)}
-.tile.s8{background:linear-gradient(120deg,#fb7185,#7c3aed 40%,#082f49)}
-.tile-cap{position:absolute;left:10px;right:10px;bottom:10px;display:flex;align-items:center;justify-content:space-between;font-weight:800}
-.tile-cap em{width:28px;height:28px;border-radius:999px;background:var(--accent);color:var(--accent-fg);display:grid;place-items:center;font-style:normal}
-.empty{padding:24px 28px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
-.cell{border:2px solid var(--line);border-radius:16px;padding:14px;background:var(--card);display:grid;gap:6px}
-.cell small,.lead{color:var(--muted)}
-.cabinet,.detail,.login{padding:22px 18px 40px;display:grid;gap:12px;max-width:880px}
-.editor{display:grid;gap:10px}.editor input,.editor textarea{width:100%;border:2px solid var(--line);background:var(--card);border-radius:12px;padding:10px}
-.editor textarea{min-height:140px}.check{display:flex;gap:8px;align-items:center}
-pre{white-space:pre-wrap;background:#111;color:#f4f4f4;border-radius:16px;padding:14px;overflow:auto}
-.login{min-height:50vh;place-items:center;align-content:center}
-@media(max-width:640px){.top{flex-wrap:wrap}.search{min-width:100%;order:5}.shot{flex-basis:200px;height:380px}}
-"#;
+const CSS: &str = include_str!("market.css");
 
 const BOOT: &str = r#"
 (() => {
-  const go = async (url) => {
-    const res = await fetch(url.pathname + url.search, { headers: { "x-nihilist": "fragment" }, credentials: "same-origin" });
-    if (!res.ok) { location.href = url.pathname + url.search; return; }
+  let navigation = 0;
+  const go = async (url, push = true) => {
+    const id = ++navigation;
+    const res = await fetch(url.pathname + url.search, { headers: { "x-nihilist": "fragment" }, credentials: "same-origin" }).catch(() => null);
+    if (id !== navigation) return;
+    if (!res?.ok) { location.href = url.pathname + url.search; return; }
     const html = await res.text();
+    if (id !== navigation) return;
     const doc = new DOMParser().parseFromString(html, "text/html");
     const next = doc.getElementById("main");
     const cur = document.getElementById("main");
     if (!next || !cur) { location.href = url.pathname + url.search; return; }
     cur.replaceWith(next);
-    history.pushState({}, "", url.pathname + url.search);
+    if (push) history.pushState({}, "", url.pathname + url.search);
+    syncHeader();
     if (next.dataset.title) document.title = next.dataset.title;
     cabinet();
   };
@@ -1590,7 +1519,7 @@ const BOOT: &str = r#"
     const scroll = event.target.closest("[data-scroll]");
     if (scroll) {
       const row = document.getElementById("strip");
-      if (row) row.scrollBy({ left: Number(scroll.dataset.scroll), behavior: "smooth" });
+      if (row) row.scrollBy({ left: Number(scroll.dataset.scroll) * (row.firstElementChild.offsetWidth + 8), behavior: "smooth" });
       return;
     }
     const copy = event.target.closest("[data-copy]");
@@ -1611,10 +1540,27 @@ const BOOT: &str = r#"
     if (!form.matches || !form.matches("form[data-spa]")) return;
     event.preventDefault();
     const url = new URL(form.action, location.origin);
+    const platform = new URL(location.href).searchParams.get("platform");
+    if (platform) url.searchParams.set("platform", platform);
     new FormData(form).forEach((value, key) => url.searchParams.set(key, value));
     go(url);
   });
-  addEventListener("popstate", () => go(new URL(location.href)));
+  addEventListener("popstate", () => go(new URL(location.href), false));
+  function syncHeader() {
+    const url = new URL(location.href);
+    document.querySelectorAll(".links a").forEach((link) => {
+      const current = new URL(link.href).pathname === url.pathname;
+      link.classList.toggle("on", current);
+      if (current) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+    document.querySelector(".search input").value = url.searchParams.get("q") || "";
+    const themeLink = document.querySelector(".theme-link");
+    const themeUrl = new URL(themeLink.href);
+    themeUrl.searchParams.set("back", url.pathname + url.search);
+    themeLink.href = themeUrl;
+  }
+  syncHeader();
   function cabinet() {
     const root = document.documentElement;
     if (root.dataset.user !== "1" || !location.pathname.endsWith("/my") || document.getElementById("cabinet-js")) return;

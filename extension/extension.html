@@ -4,92 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NIHILIST</title>
-<link rel="stylesheet" href="https://fonts.bunny.net/css?family=manrope:600,700,800">
-<style>
-  :root {
-    color-scheme: light;
-    --bg: #fff;
-    --fg: #111;
-    --muted: #5c5c5c;
-    --line: #111;
-    --accent: #d6ff3f;
-    --accent-fg: #111;
-    --card: #f4f4f4;
-    --shadow: 0 10px 24px rgba(0,0,0,.12);
-  }
-  html[data-theme="dark"] {
-    color-scheme: dark;
-    --bg: #070707;
-    --fg: #f5f5f5;
-    --muted: #b5b5b5;
-    --line: #2a2a2a;
-    --accent: #2f6bff;
-    --accent-fg: #fff;
-    --card: #141414;
-    --shadow: 0 10px 24px rgba(0,0,0,.45);
-  }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; }
-  body {
-    width: 360px;
-    min-height: 640px;
-    margin: 0;
-    background: var(--bg);
-    color: var(--fg);
-    font: 14px/1.2 Manrope, "Avenir Next", "Segoe UI", sans-serif;
-    position: relative;
-  }
-  body::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: 16px; background: linear-gradient(135deg, transparent 42%, var(--accent) 42%); pointer-events: none; }
-  header, main { padding: 14px 16px 0; }
-  header { display: flex; align-items: center; justify-content: space-between; }
-  .lockup { display: flex; align-items: center; gap: 6px; }
-  .mark { height: 22px; width: auto; display: block; }
-  .word { height: 11px; width: auto; display: block; }
-  button, select, input, textarea { font: inherit; color: inherit; }
-  .icon { width: 36px; height: 36px; border: 1.5px solid var(--line); background: var(--bg); border-radius: 10px; cursor: pointer; display: grid; place-items: center; }
-  .tabs { display: grid; grid-template-columns: 1fr 1fr; align-items: center; margin: 16px 0 12px; }
-  .tabs button { border: 0; background: transparent; height: 36px; cursor: pointer; font-weight: 800; letter-spacing: -.03em; }
-  .tabs button.on { background: var(--accent); color: var(--accent-fg); transform: skewX(-14deg); }
-  .wide, .row button { border: 1.5px solid var(--line); background: var(--bg); height: 44px; cursor: pointer; font-weight: 800; transform: skewX(-12deg); }
-  .wide, .primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; width: 100%; }
-  #import { border: 0; background: transparent; color: var(--muted); font-weight: 650; width: 100%; height: 32px; transform: none; margin-top: 6px; }
-  .platrow { position: relative; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 12px; background: var(--card); transform: skewX(-12deg); margin-bottom: 10px; }
-  .platrow .note, .platrow .plab { transform: skewX(12deg); }
-  .plab { display: grid; }
-  .plab small, .host { color: var(--muted); font-size: 11px; }
-  .platrow select { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-  textarea, input[type="number"], input[type="text"] { width: 100%; border: 1.5px solid var(--line); background: var(--card); border-radius: 10px; padding: 10px 12px; }
-  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
-  .list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; max-height: 220px; overflow: auto; }
-  .item { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 14px; border: 0; background: var(--card); text-align: left; cursor: pointer; font-weight: 800; transform: skewX(-12deg); }
-  .item span, .item .mark { transform: skewX(12deg); }
-  .item.on { background: var(--accent); color: var(--accent-fg); }
-  .item .mark { color: inherit; opacity: .7; }
-  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-  .preview { margin-top: 8px; }
-  .player { display: grid; grid-template-columns: 72px 1fr; gap: 10px; background: #141414; color: #fff; border-radius: 16px; padding: 10px; transform: skewX(-8deg); }
-  .art { height: 72px; border-radius: 8px; background: linear-gradient(160deg, #f6d58a, #e07a2f 50%, #1a1208); }
-  .preview b { display: block; margin: 10px 0; font-size: 20px; letter-spacing: -.04em; }
-  textarea { min-height: 72px; resize: vertical; }
-  .menu { margin-top: 8px; border: 1.5px solid var(--line); border-radius: 12px; padding: 8px; display: none; }
-  .menu.open { display: grid; gap: 8px; }
-  .login-only, .app { display: none; }
-  body[data-auth="0"] .login-only, body[data-auth="1"] .app { display: block; }
-  .status { min-height: 18px; color: var(--muted); font-size: 12px; margin: 8px 0 28px; }
-  a { color: inherit; font-weight: 750; }
-  #catalog { display: inline-block; margin: 10px 0 16px; }
-</style>
+<link rel="stylesheet" href="popup.css">
 </head>
 <body data-auth="0">
 <header>
   <div class="brand"><span class="lockup"><svg class="mark" viewBox="200 100 590 320" aria-hidden="true"><g fill="currentColor"><path d="M225 404 413 134Q416 130 423 130H533L344 400Q342 404 338 404Z"/><path d="M460 392 494 343V228L533 174V286L656 111Q659 107 666 107H776L580 388Q577 392 571 392Z"/></g></svg><svg class="word" viewBox="92 445 790 95" role="img" aria-label="NIHILIST"><g fill="currentColor"><path d="M102 530 149 451H182L210 493 235 451H270L223 530H191L163 486 137 530Z"/><path d="M239 530 286 451H320L274 530Z"/><path d="M290 530 337 451H371L354 480H392L409 451H444L398 530H363L380 501H342L325 530Z"/><path d="M414 530 460 451H495L449 530Z"/><path d="M511 451H546L512 508H561L548 530H482Q466 530 472 516Z"/><path d="M561 530 608 451H642L596 530Z"/><path d="M755 451 743 472H687Q680 472 678 475L676 478Q674 481 680 481H713Q740 481 733 500L725 514Q715 530 693 530H613L625 509H686Q692 509 694 505L695 503Q697 500 691 500H658Q630 500 641 480L649 467Q659 451 685 451Z"/><path d="M768 451H868L855 473H824L790 530H756L789 473H755Z"/></g></svg></span></div>
-  <button class="icon" id="gear" type="button" aria-label="settings"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13.5a7.7 7.7 0 0 0 .1-1.5 7.7 7.7 0 0 0-.1-1.5l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-2.6-1.5l-.4-2.5h-4l-.4 2.5a7.4 7.4 0 0 0-2.6 1.5l-2.4-1-2 3.4 2 1.6a7.7 7.7 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 2.6-1.5l2.4 1 2-3.4-2-1.6zM12 15.5A3.5 3.5 0 1 1 12 8a3.5 3.5 0 0 1 0 7.5z"/></svg></button>
+  <button class="icon" id="gear" type="button" aria-label="Настройки" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13.5a7.7 7.7 0 0 0 .1-1.5 7.7 7.7 0 0 0-.1-1.5l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-2.6-1.5l-.4-2.5h-4l-.4 2.5a7.4 7.4 0 0 0-2.6 1.5l-2.4-1-2 3.4 2 1.6a7.7 7.7 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 2.6-1.5l2.4 1 2-3.4-2-1.6zM12 15.5A3.5 3.5 0 1 1 12 8a3.5 3.5 0 0 1 0 7.5z"/></svg></button>
 </header>
 <main>
   <div class="menu" id="menu">
     <button type="button" id="theme"></button>
     <button type="button" id="lang"></button>
-    <label id="port-label"></label>
+    <label for="port" id="port-label"></label>
     <input id="port" type="number" min="1" max="65535" value="3920">
   </div>
   <section class="login-only">
@@ -104,348 +30,52 @@
     <div class="platrow">
       <i class="note"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M9 18a3 3 0 1 1-2.8-3L8 6l10-2v8.2A3 3 0 1 1 16 15V8.2l-6 1.2V18z"/></svg></i>
       <span class="plab"><b id="plat-name">Я.Музыка</b><small id="current-host">music.yandex.ru</small></span>
-      <select id="platform"></select>
+      <select id="platform" aria-label="Платформа"></select>
     </div>
+    <div class="mine" id="mine">
     <div class="list" id="list"></div>
     <button class="wide" id="create" type="button"></button>
     <form id="editor" hidden>
-      <label id="name-label"></label>
+      <label for="name" id="name-label"></label>
       <input id="name" type="text" maxlength="80">
-      <label>CSS</label>
+      <label for="css">CSS</label>
       <textarea id="css"></textarea>
       <div class="row">
         <button class="primary" id="save" type="button"></button>
-        <button type="button" id="code"></button>
+        <button type="button" id="cancel"></button>
       </div>
     </form>
     <button type="button" id="import"></button>
     <input id="file" type="file" accept="application/json,.json" hidden>
-    <div class="row">
+    <div class="row utility">
       <button type="button" id="mcp"></button>
       <button type="button" id="prompt"></button>
     </div>
-    <div class="preview" id="preview" hidden><div class="player"><div class="art"></div><div><b id="preview-name"></b></div></div></div>
-    <p><a id="catalog" href="https://nihilist.site/ru" target="_blank" rel="noreferrer"></a></p>
+    </div>
+    <div id="market" hidden>
+      <p class="market-empty" id="market-empty" hidden></p>
+      <div id="preview" hidden>
+        <div class="market-card">
+          <button type="button" class="market-art" id="market-apply"><img id="preview-art" alt="" hidden><span id="apply-label"></span></button>
+          <div class="market-name">
+            <b id="preview-name"></b>
+            <div class="pager" id="pager">
+              <button type="button" id="prev" aria-label="Предыдущий пресет">‹</button>
+              <button type="button" id="next" aria-label="Следующий пресет">›</button>
+            </div>
+          </div>
+        </div>
+        <div class="row market-actions">
+          <button type="button" class="primary" id="market-save"></button>
+          <button type="button" id="code"></button>
+        </div>
+        <pre id="preview-css" hidden></pre>
+      </div>
+      <a id="catalog" href="https://nihilist.site/ru" target="_blank" rel="noreferrer"></a>
+    </div>
   </section>
-  <p class="status" id="status"></p>
+  <p class="status" id="status" role="status"></p>
 </main>
-<script>
-const SITE = "https://nihilist.site";
-const BRIDGE_URL = "https://github.com/super4el2005/nihilist/releases/latest/download/bridge.rs";
-const I18N = {
-  ru: {
-    loginCopy: "Войдите через Яндекс, чтобы ставить пресеты и сохранять свои.",
-    login: "Войти через Яндекс",
-    mine: "Мои пресеты",
-    market: "Маркетплейс",
-    create: "+ Создать пресет",
-    import: "Импорт JSON",
-    prompt: "Скопировать промпт",
-    mcp: "Подключить MCP",
-    mcpOn: "MCP подключен",
-    save: "Сохранить",
-    code: "Посмотреть код",
-    port: "Порт bridge",
-    catalog: "Весь каталог",
-    theme: "Тёмная тема",
-    themeBack: "Светлая тема",
-    lang: "English",
-    name: "Название",
-    original: "Оригинал",
-    empty: "Пресеты появятся здесь.",
-    applied: "Пресет включен на этой вкладке.",
-    copied: "Промпт скопирован.",
-    saved: "Пресет сохранен.",
-    needName: "Нужно название.",
-    host: "Сайт"
-  },
-  en: {
-    loginCopy: "Sign in with Yandex to apply presets and save your own.",
-    login: "Sign in with Yandex",
-    mine: "My presets",
-    market: "Marketplace",
-    create: "+ Create preset",
-    import: "Import JSON",
-    prompt: "Copy prompt",
-    mcp: "Connect MCP",
-    mcpOn: "MCP connected",
-    save: "Save",
-    code: "View code",
-    port: "Bridge port",
-    catalog: "Full catalog",
-    theme: "Dark theme",
-    themeBack: "Light theme",
-    lang: "Русский",
-    name: "Name",
-    original: "Original",
-    empty: "Presets will show up here.",
-    applied: "Preset is on for this tab.",
-    copied: "Prompt copied.",
-    saved: "Preset saved.",
-    needName: "Name is required.",
-    host: "Site"
-  }
-};
-const PLATFORMS = [
-  ["music.yandex.ru", "Я.Музыка"],
-  ["vk.com", "VK"],
-  ["open.spotify.com", "Spotify"],
-  ["web.telegram.org", "Telegram"],
-  ["www.youtube.com", "YouTube"],
-  ["*", "Любой сайт"]
-];
-let lang = "ru";
-let theme = "light";
-let tab = "mine";
-let user = null;
-let presets = [];
-let currentHost = "";
-
-const $ = (id) => document.getElementById(id);
-const text = (key) => (I18N[lang] || I18N.ru)[key];
-
-function promptText(port) {
-  const ru = lang !== "en";
-  const head = ru
-    ? "Ты подключаешь NIHILIST bridge и делаешь пресет, который полностью заменяет фронтенд открытого сайта."
-    : "You connect the NIHILIST bridge and build a preset that fully replaces the open site's frontend.";
-  const steps = ru
-    ? [
-        "Скачай один файл: " + BRIDGE_URL,
-        "Собери без Cargo: rustc --edition 2021 bridge.rs -C opt-level=3 -o bridge",
-        "Запусти ./bridge --port " + port + " и подключи его как MCP-сервер по stdio.",
-        "Если порт занят, сам займи свободный порт на 127.0.0.1, запусти bridge на нём и напиши человеку, какой номер вписать в расширение перед «Подключить MCP».",
-        "Дождись, пока человек нажмёт «Подключить MCP» на этом порту.",
-        "Вызови snapshot. По стилям и дереву страницы собери css, который заменяет внешний вид. Для полной замены поставь replaceStyles: true.",
-        "Вызови apply, проверь, что страница изменилась, затем save_preset с именем, host открытой вкладки и public: true."
-      ]
-    : [
-        "Download one file: " + BRIDGE_URL,
-        "Build it without Cargo: rustc --edition 2021 bridge.rs -C opt-level=3 -o bridge",
-        "Run ./bridge --port " + port + " and connect it as an MCP stdio server.",
-        "If that port is busy, bind a free port on 127.0.0.1 yourself, start the bridge there, and tell the person which number to type in the extension before Connect MCP.",
-        "Wait until the person presses Connect MCP on that port.",
-        "Call snapshot. From the styles and outline, write CSS that replaces the look. For a full replacement set replaceStyles: true.",
-        "Call apply, check the page changed, then save_preset with a name, the open tab host, and public: true."
-      ];
-  return head + "\n" + steps.map((line, i) => (i + 1) + ". " + line).join("\n");
-}
-
-function paint() {
-  document.documentElement.lang = lang;
-  document.documentElement.dataset.theme = theme;
-  document.body.dataset.auth = user ? "1" : "0";
-  $("login-copy").textContent = text("loginCopy");
-  $("login").textContent = text("login");
-  $("tab-mine").textContent = text("mine");
-  $("tab-market").textContent = text("market");
-  $("tab-mine").className = tab === "mine" ? "on" : "";
-  $("tab-market").className = tab === "market" ? "on" : "";
-  $("create").textContent = text("create");
-  $("import").textContent = text("import");
-  $("prompt").textContent = text("prompt");
-  $("save").textContent = text("save");
-  $("code").textContent = text("code");
-  $("port-label").textContent = text("port");
-  $("name-label").textContent = text("name");
-  $("catalog").textContent = text("catalog");
-  $("catalog").href = SITE + "/" + lang;
-  $("theme").textContent = theme === "dark" ? text("themeBack") : text("theme");
-  $("lang").textContent = text("lang");
-  $("mcp").textContent = text("mcp");
-  const select = $("platform");
-  const prev = select.value;
-  select.replaceChildren();
-  for (const [value, name] of PLATFORMS) {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = lang === "en" && value === "" ? "All" : lang === "en" && value === "*" ? "Any site" : name;
-    select.appendChild(option);
-  }
-  select.value = [...select.options].some((option) => option.value === prev) ? prev : "music.yandex.ru";
-  const picked = select.selectedOptions[0];
-  $("plat-name").textContent = picked ? picked.textContent : "Я.Музыка";
-  $("current-host").textContent = select.value && select.value !== "*" ? select.value : (currentHost || "music.yandex.ru");
-}
-
-function status(message) { $("status").textContent = message || ""; }
-
-async function api(path, options) {
-  const res = await fetch(SITE + path, Object.assign({ credentials: "include", headers: { "x-nihilist": "1" } }, options || {}));
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || res.statusText);
-  return data;
-}
-
-async function refresh() {
-  try {
-    const me = await api("/api/me");
-    user = me.user;
-  } catch (e) {
-    user = null;
-  }
-  paint();
-  if (user) await loadPresets();
-}
-
-async function loadPresets() {
-  const platform = $("platform").value;
-  const query = tab === "mine" ? "/api/presets?mine=1" : "/api/presets?host=" + encodeURIComponent(platform);
-  try {
-    const data = await api(query);
-    presets = data.presets || [];
-  } catch (e) {
-    presets = [];
-    status(e.message);
-  }
-  const list = $("list");
-  list.replaceChildren();
-  const original = document.createElement("button");
-  original.type = "button";
-  original.className = "item";
-  original.textContent = text("original");
-  original.onclick = () => restoreOriginal();
-  list.appendChild(original);
-  if (!presets.length) {
-    const empty = document.createElement("div");
-    empty.className = "item";
-    empty.textContent = text("empty");
-    list.appendChild(empty);
-    return;
-  }
-  for (const preset of presets) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "item";
-    const title = document.createElement("span");
-    title.textContent = preset.name;
-    const mark = document.createElement("span");
-    mark.className = "mark";
-    mark.textContent = "▾";
-    button.append(title, mark);
-    button.onclick = () => activate(preset);
-    list.appendChild(button);
-  }
-}
-
-function stageDoc(css) {
-  return "<!doctype html><html><head><meta charset=\"utf-8\"><style>" +
-    "html,body{margin:0;height:100%;background:#111;color:#fff;font:12px system-ui}body{height:100%;display:grid;grid-template-rows:22px 1fr 24px}header,footer{display:flex;gap:6px;align-items:center;padding:0 8px}main{display:grid;grid-template-columns:1.4fr .6fr}img{width:100%;height:100%;object-fit:cover}aside i{display:block;height:10px;margin:6px;background:currentColor;opacity:.2}" +
-    "</style><style>" + String(css || "").replace(/</g, "") + "</style></head><body><header><b></b></header><main><img alt=\"\" src=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 50'%3E%3Crect width='80' height='50' fill='%23555'/%3E%3Cpath d='M0 50 24 16 44 32 64 12 80 28 80 50Z' fill='%23ccc'/%3E%3C/svg%3E\"><aside><i></i><i></i><i></i></aside></main><footer><button></button></footer></body></html>";
-}
-
-async function restoreOriginal() {
-  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!activeTab || !activeTab.id || !/^https?:/.test(activeTab.url || "")) return;
-  const host = new URL(activeTab.url).hostname;
-  const stored = await chrome.storage.local.get(["active"]);
-  const active = stored.active || {};
-  delete active[host];
-  await chrome.storage.local.set({ active });
-  await chrome.tabs.reload(activeTab.id);
-}
-
-async function activate(card) {
-  const full = await api("/api/presets/" + card.id);
-  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!activeTab || !activeTab.id || !/^https?:/.test(activeTab.url || "")) {
-    status(text("applied"));
-    return;
-  }
-  const host = new URL(activeTab.url).hostname;
-  if (host === "nihilist.site" || host === "www.nihilist.site") return;
-  const stored = await chrome.storage.local.get(["presets", "active"]);
-  const bag = stored.presets || {};
-  const active = stored.active || {};
-  bag[String(full.id)] = full;
-  active[host] = String(full.id);
-  await chrome.storage.local.set({ presets: bag, active });
-  try { await chrome.tabs.sendMessage(activeTab.id, { op: "apply", preset: full }); } catch (e) {}
-  $("preview").hidden = false;
-  $("preview-name").textContent = full.name;
-  status(text("applied"));
-}
-
-async function boot() {
-  const stored = await chrome.storage.local.get(["lang", "theme", "bridgePort", "bridgeUp"]);
-  lang = stored.lang || (((navigator.language || "").toLowerCase().startsWith("en")) ? "en" : "ru");
-  theme = stored.theme || "light";
-  $("port").value = stored.bridgePort || 3920;
-  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (activeTab && activeTab.url && /^https?:/.test(activeTab.url)) currentHost = new URL(activeTab.url).hostname;
-  paint();
-  if (stored.bridgeUp) status(text("mcpOn"));
-  await refresh();
-}
-
-$("gear").onclick = () => $("menu").classList.toggle("open");
-$("theme").onclick = async () => {
-  theme = theme === "dark" ? "light" : "dark";
-  await chrome.storage.local.set({ theme });
-  paint();
-};
-$("lang").onclick = async () => {
-  lang = lang === "en" ? "ru" : "en";
-  await chrome.storage.local.set({ lang });
-  paint();
-  if (user) await loadPresets();
-};
-$("login").onclick = () => chrome.tabs.create({ url: SITE + "/" + lang + "/login" });
-$("tab-mine").onclick = async () => { tab = "mine"; paint(); await loadPresets(); };
-$("tab-market").onclick = async () => { tab = "market"; paint(); await loadPresets(); };
-$("platform").onchange = () => user && loadPresets();
-$("create").onclick = () => { $("editor").hidden = !$("editor").hidden; };
-$("save").onclick = async () => {
-  const name = $("name").value.trim();
-  if (!name) { status(text("needName")); return; }
-  try {
-    await api("/api/presets", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-nihilist": "1" },
-      body: JSON.stringify({
-        name,
-        host: currentHost || "*",
-        css: $("css").value,
-        replaceStyles: true,
-        public: true
-      })
-    });
-    status(text("saved"));
-    tab = "mine";
-    paint();
-    await loadPresets();
-  } catch (e) { status(e.message); }
-};
-$("code").onclick = async () => {
-  if (!presets[0]) return;
-  const full = await api("/api/presets/" + presets[0].id);
-  $("css").value = full.css || "";
-  $("name").value = full.name || "";
-  $("editor").hidden = false;
-};
-$("import").onclick = () => $("file").click();
-$("file").onchange = async () => {
-  const file = $("file").files && $("file").files[0];
-  if (!file) return;
-  try {
-    const body = JSON.parse(await file.text());
-    await api("/api/presets", { method: "POST", headers: { "content-type": "application/json", "x-nihilist": "1" }, body: JSON.stringify(body) });
-    status(text("saved"));
-    await loadPresets();
-  } catch (e) { status(e.message); }
-};
-$("prompt").onclick = async () => {
-  const port = Number($("port").value) || 3920;
-  await navigator.clipboard.writeText(promptText(port));
-  status(text("copied"));
-};
-$("mcp").onclick = async () => {
-  const port = Number($("port").value) || 3920;
-  await chrome.storage.local.set({ bridgePort: port });
-  status(text("mcpOn") + " :" + port);
-};
-$("port").onchange = () => chrome.storage.local.set({ bridgePort: Number($("port").value) || 3920 });
-boot();
-</script>
+<script src="popup.js" defer></script>
 </body>
 </html>
