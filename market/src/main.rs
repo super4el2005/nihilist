@@ -810,7 +810,10 @@ fn render_catalog(lang: &str, q: &str, platform: &str, cards: &[Card]) -> String
     }
     let open = t(lang, "open");
     let featured = if cards.len() >= 5 { " featured" } else { "" };
-    let mut hero = format!("<div class=\"hero{featured}\" style=\"--count:{}\">", cards.len().clamp(1, 5));
+    let mut hero = format!(
+        r#"<div class="hero" tabindex="0" role="region" aria-label="{}"><div class="hero-track{featured}" style="--count:{}">"#,
+        t(lang, "featured"), cards.len().clamp(1, 5),
+    );
     let mut strip = String::new();
     for (i, card) in cards.iter().enumerate() {
         let name = esc(&card.name);
@@ -827,11 +830,14 @@ fn render_catalog(lang: &str, q: &str, platform: &str, cards: &[Card]) -> String
             ));
         }
     }
-    hero.push_str("</div>");
+    hero.push_str("</div></div>");
     let strip = if strip.is_empty() {
         String::new()
     } else {
-        format!(r#"<div class="strip-wrap"><button type="button" data-scroll="-1" aria-label="Previous">‹</button><div class="strip" id="strip">{strip}</div><button type="button" data-scroll="1" aria-label="Next">›</button></div>"#)
+        format!(
+            r#"<div class="strip-wrap"><button type="button" data-scroll="-1" aria-label="{}">‹</button><div class="strip" id="strip" tabindex="0" role="region" aria-label="{}">{strip}</div><button type="button" data-scroll="1" aria-label="{}">›</button></div>"#,
+            t(lang, "previous"), t(lang, "more"), t(lang, "next"),
+        )
     };
     if cards.is_empty() {
         hero = format!(r#"<p class="empty">{}</p>"#, t(lang, "empty"));
@@ -979,6 +985,9 @@ fn t(lang: &str, key: &str) -> &'static str {
         "search" => if en { "Search presets" } else { "Поиск пресетов" },
         "navigation_error" => if en { "Could not load the page. Try again." } else { "Не удалось загрузить страницу. Попробуйте ещё раз." },
         "theme" => if en { "Theme" } else { "Тема" },
+        "featured" => if en { "Featured presets" } else { "Главные пресеты" },
+        "previous" => if en { "Previous" } else { "Назад" },
+        "next" => if en { "Next" } else { "Вперёд" },
         "open" => if en { "Open" } else { "Открыть" },
         "all" => if en { "All" } else { "Все" },
         "more" => if en { "All presets" } else { "Все пресеты" },
