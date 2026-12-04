@@ -1009,14 +1009,12 @@ fn render_my(lang: &str, user: &User, cards: &[Card]) -> String {
 </div>
 <div class="profile-library">
   <h2>{mine}</h2>
-  <a class="pill on" href="/{lang}/help" data-spa><span>{help}</span></a>
 </div>
 {list}
 </section>"#,
         logout = t(lang, "logout"),
         mine = t(lang, "my"),
         name = esc(&user.name),
-        help = t(lang, "help"),
     )
 }
 

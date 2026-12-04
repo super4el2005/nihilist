@@ -130,7 +130,7 @@ button { cursor: pointer; }
   --page-gutter: clamp(16px, 2.5vw, 56px);
   margin: clamp(18px, 3vw, 52px) var(--page-gutter);
 }
-.profile-heading, .profile-library {
+.profile-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
