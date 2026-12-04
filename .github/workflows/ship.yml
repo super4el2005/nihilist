@@ -39,7 +39,7 @@ jobs:
           set -euo pipefail
           rustc --edition 2021 --target "$BRIDGE_TARGET" -C opt-level=3 -C strip=symbols bridge.rs -o "$BRIDGE_ASSET"
           if [[ "$BRIDGE_TARGET" == aarch64-apple-darwin ]]; then
-            lipo -verify_arch arm64 "$BRIDGE_ASSET"
+            lipo "$BRIDGE_ASSET" -verify_arch arm64
           else
             "./$BRIDGE_ASSET" --self-test
           fi
