@@ -193,6 +193,20 @@
       syncThemeLink();
       return;
     }
+    const chromeLink = event.target.closest("[data-chrome-link]");
+    if (chromeLink) {
+      event.preventDefault();
+      const status = document.getElementById("chrome-link-status");
+      status.textContent = "";
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(chromeLink.getAttribute("href")).then(() => {
+          status.textContent = status.dataset.copied;
+        }).catch(() => { status.textContent = status.dataset.fallback; });
+      } else {
+        status.textContent = status.dataset.fallback;
+      }
+      return;
+    }
     const link = event.target.closest("a[data-spa]");
     if (!link || link.origin !== location.origin) return;
     event.preventDefault();

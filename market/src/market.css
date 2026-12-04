@@ -131,6 +131,7 @@ button { cursor: pointer; }
 .profile-heading h1 { overflow-wrap: anywhere; min-width: 0; }
 .guide ol { display: grid; gap: 12px; max-width: 64ch; padding-left: 24px; }
 .guide li a { text-decoration: underline; font-weight: 700; }
+#chrome-link-status:empty { display: none; }
 .detail-art:empty { display: none; }
 .detail h1, .cabinet h1, .login h1, .guide h1 { font-size: clamp(32px, 5vw, 65px); line-height: 1.05; letter-spacing: -.05em; }
 .detail pre { border-left: 4px solid var(--accent); }

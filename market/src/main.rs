@@ -959,22 +959,24 @@ fn render_help(lang: &str, signed_in: bool) -> String {
     };
     let steps = if lang == "en" {
         [
-            r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Download the extension</a> and unzip it. Open <code>chrome://extensions</code>, turn on Developer mode, then choose Load unpacked and select the folder."#,
+            r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Download the extension</a> and unzip it. Open <a href="chrome://extensions" data-chrome-link><code>chrome://extensions</code></a>, turn on Developer mode, then choose Load unpacked and select the folder."#,
             "Open the extension and sign in with Yandex. Open the site you want to customise.",
             "In the extension, open Marketplace and click a preset cover to apply it. Use Save to add it to My presets. Select Original to restore the site.",
             "To make your own preset, add CSS under My presets → Create preset. To work with an agent, use Copy prompt and follow the connection steps.",
         ]
     } else {
         [
-            r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Скачайте расширение</a> и распакуйте архив. На странице <code>chrome://extensions</code> включите режим разработчика, нажмите «Загрузить распакованное расширение» и выберите папку."#,
+            r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Скачайте расширение</a> и распакуйте архив. На странице <a href="chrome://extensions" data-chrome-link><code>chrome://extensions</code></a> включите режим разработчика, нажмите «Загрузить распакованное расширение» и выберите папку."#,
             "Откройте расширение и войдите через Яндекс. Перейдите на сайт, который хотите изменить.",
             "В расширении откройте «Маркетплейс» и нажмите на обложку пресета. Кнопка «Сохранить» добавит его в «Мои пресеты». Чтобы вернуть вид сайта, выберите «Оригинал».",
             "Чтобы сделать свой пресет, добавьте CSS в «Мои пресеты» → «Создать пресет». Для работы с агентом нажмите «Скопировать промпт» и следуйте шагам подключения.",
         ]
     };
     format!(
-        r#"<section class="guide"><h1>{}</h1><ol><li>{}</li><li>{}</li><li>{}</li><li>{}</li></ol><div>{sign_in}</div></section>"#,
+        r#"<section class="guide"><h1>{}</h1><ol><li>{}</li><li>{}</li><li>{}</li><li>{}</li></ol><p id="chrome-link-status" role="status" data-copied="{}" data-fallback="{}"></p><div>{sign_in}</div></section>"#,
         t(lang, "help"), steps[0], steps[1], steps[2], steps[3],
+        if lang == "en" { "Address copied. Paste it into the Chrome address bar." } else { "Адрес скопирован. Вставьте его в адресную строку Chrome." },
+        if lang == "en" { "Enter chrome://extensions in the Chrome address bar." } else { "Введите chrome://extensions в адресной строке Chrome." },
     )
 }
 
