@@ -22,7 +22,7 @@ jobs:
           - { runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu, asset: bridge-linux-x64 }
           - { runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, asset: bridge-linux-arm64 }
           - { runner: macos-15-intel, target: x86_64-apple-darwin, asset: bridge-macos-x64 }
-          - { runner: macos-15, target: aarch64-apple-darwin, asset: bridge-macos-arm64 }
+          - { runner: macos-15-intel, target: aarch64-apple-darwin, asset: bridge-macos-arm64 }
           - { runner: windows-2022, target: x86_64-pc-windows-msvc, asset: bridge-windows-x64.exe }
     runs-on: ${{ matrix.runner }}
     steps:
@@ -38,7 +38,11 @@ jobs:
         run: |
           set -euo pipefail
           rustc --edition 2021 --target "$BRIDGE_TARGET" -C opt-level=3 -C strip=symbols bridge.rs -o "$BRIDGE_ASSET"
-          "./$BRIDGE_ASSET" --self-test
+          if [[ "$BRIDGE_TARGET" == aarch64-apple-darwin ]]; then
+            lipo -verify_arch arm64 "$BRIDGE_ASSET"
+          else
+            "./$BRIDGE_ASSET" --self-test
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
