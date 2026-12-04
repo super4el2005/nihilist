@@ -3,11 +3,9 @@ const SITE = "https://nihilist.site";
 const BRIDGE_URL = "https://github.com/super4el2005/nihilist/releases/latest/download/bridge.rs";
 const I18N = {
   ru: {
-    loginCopy: "Войдите через Яндекс, чтобы ставить пресеты и сохранять свои.",
     login: "Войти через Яндекс",
     mine: "Мои пресеты",
     market: "Маркетплейс",
-    bridgeHeading: "Создать пресет с ИИ",
     prompt: "Скопировать промпт",
     mcp: "Подключить MCP",
     mcpOn: "MCP подключен",
@@ -27,18 +25,15 @@ const I18N = {
     host: "Сайт",
     previewError: "Выберите обычную вкладку сайта.",
     connection: "Подключение к MCP",
-    settings: "Настройки",
     previous: "Предыдущий пресет",
     next: "Следующий пресет",
     apply: "Применить",
     loading: "Загрузка…"
   },
   en: {
-    loginCopy: "Sign in with Yandex to apply presets and save your own.",
     login: "Sign in with Yandex",
     mine: "My presets",
     market: "Marketplace",
-    bridgeHeading: "Create a preset with AI",
     prompt: "Copy prompt",
     mcp: "Connect MCP",
     mcpOn: "MCP connected",
@@ -58,7 +53,6 @@ const I18N = {
     host: "Site",
     previewError: "Select a regular website tab.",
     connection: "Connecting to MCP",
-    settings: "Settings",
     previous: "Previous preset",
     next: "Next preset",
     apply: "Apply",
@@ -79,6 +73,8 @@ let tab = "mine";
 let user = null;
 let presets = [];
 let currentHost = "";
+let selectedPlatform = "music.yandex.ru";
+let highlightedPlatform = 0;
 let activeId = null;
 let marketIndex = 0;
 let listRequest = 0;
@@ -121,20 +117,16 @@ function paint() {
   document.documentElement.lang = lang;
   document.documentElement.dataset.theme = theme;
   document.body.dataset.auth = user ? "1" : "0";
-  $("login-copy").textContent = text("loginCopy");
   $("login").textContent = text("login");
   $("tab-mine").textContent = text("mine");
   $("tab-market").textContent = text("market");
   $("tab-mine").className = tab === "mine" ? "on" : "";
   $("tab-market").className = tab === "market" ? "on" : "";
-  $("bridge-heading").textContent = text("bridgeHeading");
   $("prompt").textContent = text("prompt");
   $("market-save").textContent = text("save");
   $("apply-label").textContent = text("apply");
-  $("gear").setAttribute("aria-label", text("settings"));
   $("prev").setAttribute("aria-label", text("previous"));
   $("next").setAttribute("aria-label", text("next"));
-  $("platform").setAttribute("aria-label", text("host"));
   $("mine").hidden = tab !== "mine";
   $("market").hidden = tab !== "market";
   $("tab-mine").setAttribute("aria-pressed", String(tab === "mine"));
@@ -143,27 +135,66 @@ function paint() {
   $("port-label").textContent = text("port");
   $("catalog").textContent = text("catalog") + " ↗";
   $("catalog").href = SITE + "/" + lang;
-  $("theme").textContent = theme === "dark" ? text("themeBack") : text("theme");
-  $("lang").textContent = text("lang");
+  $("theme").setAttribute("aria-label", text(theme === "dark" ? "themeBack" : "theme"));
+  $("lang").textContent = lang === "en" ? "RU" : "EN";
+  $("lang").setAttribute("aria-label", text("lang"));
   $("mcp").textContent = text(bridgeUp ? "mcpOn" : "mcp");
-  const select = $("platform");
-  const prev = select.value;
-  select.replaceChildren();
-  for (const [value, name] of PLATFORMS) {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = lang === "en" && value === "" ? "All" : lang === "en" && value === "*" ? "Any site" : name;
-    select.appendChild(option);
-  }
-  select.value = prev || (PLATFORMS.some(([host]) => host === currentHost) ? currentHost : currentHost ? "*" : "music.yandex.ru");
   paintPlatform();
 }
 
+function platformLabel(host, name) {
+  return lang === "en" && host === "*" ? "Any site" : name;
+}
+
 function paintPlatform() {
-  const select = $("platform");
-  const picked = select.selectedOptions[0];
-  $("plat-name").textContent = picked ? picked.textContent : "Я.Музыка";
-  $("current-host").textContent = select.value !== "*" ? select.value : currentHost;
+  const name = platformLabel(...PLATFORMS.find(([host]) => host === selectedPlatform));
+  $("plat-name").textContent = name;
+  $("current-host").textContent = selectedPlatform === "*" ? currentHost : selectedPlatform;
+  $("platform-note").hidden = selectedPlatform !== "music.yandex.ru";
+  $("platform").setAttribute("aria-label", text("host") + ": " + name);
+  const list = $("platform-options");
+  list.setAttribute("aria-label", text("host"));
+  list.replaceChildren(...PLATFORMS.map(([host, name], index) => {
+    const option = document.createElement("div");
+    option.id = "platform-option-" + index;
+    option.dataset.host = host;
+    option.setAttribute("role", "option");
+    option.setAttribute("aria-selected", String(host === selectedPlatform));
+    option.textContent = platformLabel(host, name);
+    return option;
+  }));
+  closePlatform();
+}
+
+function highlightPlatform(index) {
+  highlightedPlatform = (index + PLATFORMS.length) % PLATFORMS.length;
+  const options = $("platform-options").children;
+  for (const option of options) option.classList.remove("highlighted");
+  const option = options[highlightedPlatform];
+  option.classList.add("highlighted");
+  $("platform").setAttribute("aria-activedescendant", option.id);
+  option.scrollIntoView({ block: "nearest" });
+}
+
+function openPlatform() {
+  $("platform-options").hidden = false;
+  $("platform").setAttribute("aria-expanded", "true");
+  highlightPlatform(PLATFORMS.findIndex(([host]) => host === selectedPlatform));
+}
+
+function closePlatform() {
+  $("platform-options").hidden = true;
+  $("platform").setAttribute("aria-expanded", "false");
+  $("platform").removeAttribute("aria-activedescendant");
+}
+
+function choosePlatform(host) {
+  closePlatform();
+  if (host === selectedPlatform) return;
+  selectedPlatform = host;
+  paintPlatform();
+  $("platform").focus();
+  if (user) loadPresets();
 }
 
 function status(message) {
@@ -193,8 +224,7 @@ async function refresh() {
 
 async function loadPresets() {
   const request = ++listRequest;
-  const platform = $("platform").value;
-  const query = tab === "mine" ? "/api/presets?mine=1" : "/api/presets?host=" + encodeURIComponent(platform);
+  const query = tab === "mine" ? "/api/presets?mine=1" : "/api/presets?host=" + encodeURIComponent(selectedPlatform);
   presets = [];
   marketIndex = 0;
   renderPresets(text("loading"));
@@ -226,8 +256,7 @@ function renderPresets(message = text("empty")) {
     return;
   }
   $("list").replaceChildren(presetRow(text("original"), !activeId, restoreOriginal));
-  const host = $("platform").value;
-  const visible = presets.filter((preset) => host === "*" || preset.host === host || preset.host === "*");
+  const visible = presets.filter((preset) => selectedPlatform === "*" || preset.host === selectedPlatform || preset.host === "*");
   if (!visible.length) {
     const empty = document.createElement("p");
     empty.className = "list-empty";
@@ -290,13 +319,13 @@ async function boot() {
   $("port").value = stored.bridgePort || 3920;
   const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (activeTab && activeTab.url && /^https?:/.test(activeTab.url)) currentHost = new URL(activeTab.url).hostname;
+  selectedPlatform = PLATFORMS.some(([host]) => host === currentHost) ? currentHost : currentHost ? "*" : "music.yandex.ru";
   activeId = stored.active?.[currentHost] || null;
   bridgeUp = Boolean(stored.bridgeUp);
   paint();
   await refresh();
 }
 
-$("gear").onclick = () => $("gear").setAttribute("aria-expanded", String($("menu").classList.toggle("open")));
 $("theme").onclick = async () => {
   theme = theme === "dark" ? "light" : "dark";
   await chrome.storage.local.set({ theme });
@@ -311,7 +340,36 @@ $("lang").onclick = async () => {
 $("login").onclick = () => chrome.tabs.create({ url: SITE + "/" + lang + "/login" });
 $("tab-mine").onclick = async () => { tab = "mine"; paint(); await loadPresets(); };
 $("tab-market").onclick = async () => { tab = "market"; paint(); await loadPresets(); };
-$("platform").onchange = () => { paintPlatform(); if (user) loadPresets(); };
+$("platform").onclick = () => {
+  if ($("platform-options").hidden) openPlatform();
+  else closePlatform();
+};
+$("platform").onkeydown = (event) => {
+  const open = !$("platform-options").hidden;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    if (!open) openPlatform();
+    else highlightPlatform(highlightedPlatform + (event.key === "ArrowDown" ? 1 : -1));
+  } else if (open && (event.key === "Home" || event.key === "End")) {
+    event.preventDefault();
+    highlightPlatform(event.key === "Home" ? 0 : PLATFORMS.length - 1);
+  } else if (open && (event.key === "Enter" || event.key === " ")) {
+    event.preventDefault();
+    choosePlatform(PLATFORMS[highlightedPlatform][0]);
+  } else if (open && event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    closePlatform();
+  }
+};
+$("platform").onblur = closePlatform;
+$("platform-options").onpointerdown = (event) => {
+  if (event.target.closest("[data-host]")) event.preventDefault();
+};
+$("platform-options").onclick = (event) => {
+  const option = event.target.closest("[data-host]");
+  if (option) choosePlatform(option.dataset.host);
+};
 function moveMarket(step) {
   marketIndex = (marketIndex + step + presets.length) % presets.length;
   renderPresets();
@@ -356,7 +414,7 @@ $("market-save").onclick = async () => {
   }
 };
 $("prompt").onclick = async () => {
-  const port = Number($("port").value) || 3920;
+  const port = bridgePort();
   try {
     await navigator.clipboard.writeText(promptText(port));
     status(text("copied"));
@@ -365,11 +423,19 @@ $("prompt").onclick = async () => {
   }
 };
 $("mcp").onclick = async () => {
-  const port = Number($("port").value) || 3920;
+  const port = bridgePort();
   await chrome.storage.local.set({ bridgePort: port });
   status(bridgeUp ? text("mcpOn") : text("connection") + " · " + port);
 };
-$("port").onchange = () => chrome.storage.local.set({ bridgePort: Number($("port").value) || 3920 });
+function bridgePort() {
+  const input = $("port");
+  return input.value && input.validity.valid ? input.valueAsNumber : 3920;
+}
+$("port").onchange = () => {
+  const port = bridgePort();
+  $("port").value = port;
+  return chrome.storage.local.set({ bridgePort: port });
+};
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local" || !changes.bridgeUp) return;
   bridgeUp = Boolean(changes.bridgeUp.newValue);
