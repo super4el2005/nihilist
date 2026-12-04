@@ -808,7 +808,6 @@ fn render_catalog(lang: &str, q: &str, platform: &str, cards: &[Card]) -> String
             r#"<a class="plat{on}" href="{href}" data-spa{current}>{icon}<b>{label}</b></a>"#
         ));
     }
-    let open = t(lang, "open");
     let featured = if cards.len() >= 5 { " featured" } else { "" };
     let mut hero = format!(
         r#"<div class="hero" tabindex="0" role="region" aria-label="{}"><div class="hero-track{featured}" style="--count:{}">"#,
@@ -820,13 +819,12 @@ fn render_catalog(lang: &str, q: &str, platform: &str, cards: &[Card]) -> String
         let art = if i < 5 { hero_cover(card.artwork.as_deref(), i) } else { cover(card.artwork.as_deref()) };
         let id = card.id;
         if i < 5 {
-            let action = if i == 1 { open } else { "→" };
             hero.push_str(&format!(
-                r#"<a class="shot" href="/{lang}/preset/{id}" data-spa><span class="screen">{art}</span><span class="shot-cap"><b>{name}</b><em>{action}</em></span></a>"#
+                r#"<a class="shot" href="/{lang}/preset/{id}" data-spa><span class="screen">{art}</span><span class="shot-cap"><b>{name}</b><em aria-hidden="true">→</em></span></a>"#
             ));
         } else {
             strip.push_str(&format!(
-                r#"<a class="tile" href="/{lang}/preset/{id}" data-spa>{art}<span class="tile-cap"><b>{name}</b><em>→</em></span></a>"#
+                r#"<a class="tile" href="/{lang}/preset/{id}" data-spa>{art}<span class="tile-cap"><b>{name}</b><em aria-hidden="true">→</em></span></a>"#
             ));
         }
     }
@@ -988,7 +986,6 @@ fn t(lang: &str, key: &str) -> &'static str {
         "featured" => if en { "Featured presets" } else { "Главные пресеты" },
         "previous" => if en { "Previous" } else { "Назад" },
         "next" => if en { "Next" } else { "Вперёд" },
-        "open" => if en { "Open" } else { "Открыть" },
         "all" => if en { "All" } else { "Все" },
         "more" => if en { "All presets" } else { "Все пресеты" },
         "results" => if en { "Results" } else { "Результаты" },
@@ -1491,7 +1488,8 @@ fn fnv(value: &str) -> u64 {
 const LOGO: &str = r#"<span class="lockup"><svg class="mark" viewBox="200 100 590 320" aria-hidden="true"><g fill="currentColor"><path d="M225 404 413 134Q416 130 423 130H533L344 400Q342 404 338 404Z"/><path d="M460 392 494 343V228L533 174V286L656 111Q659 107 666 107H776L580 388Q577 392 571 392Z"/></g></svg><svg class="word" viewBox="92 445 790 95" role="img" aria-label="NIHILIST"><g fill="currentColor"><path d="M102 530 149 451H182L210 493 235 451H270L223 530H191L163 486 137 530Z"/><path d="M239 530 286 451H320L274 530Z"/><path d="M290 530 337 451H371L354 480H392L409 451H444L398 530H363L380 501H342L325 530Z"/><path d="M414 530 460 451H495L449 530Z"/><path d="M511 451H546L512 508H561L548 530H482Q466 530 472 516Z"/><path d="M561 530 608 451H642L596 530Z"/><path d="M755 451 743 472H687Q680 472 678 475L676 478Q674 481 680 481H713Q740 481 733 500L725 514Q715 530 693 530H613L625 509H686Q692 509 694 505L695 503Q697 500 691 500H658Q630 500 641 480L649 467Q659 451 685 451Z"/><path d="M768 451H868L855 473H824L790 530H756L789 473H755Z"/></g></svg></span>"#;
 const MOON: &str = r#"<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M14.5 2.5a9 9 0 1 0 7 14.2A8 8 0 0 1 14.5 2.5z"/></svg>"#;
 const ICO_MUSIC: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 1h2v6.1l4.3-4.3 1.4 1.4L14.4 8.5H21v2h-6.6l4.3 4.3-1.4 1.4L13 11.8V19h-2v-7.2l-4.3 4.3-1.4-1.4 4.3-4.3H3v-2h6.6L5.3 4.2l1.4-1.4L11 7.1z"/></svg>"#;
-const ICO_VK: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 7h2.2c.2 2.4 1.2 3.8 2.2 4.4V7H11v7.2c1.6-.2 2.8-1.7 3.3-3.3l.8-3.9H17l-.7 3.4c-.6 2.6-2.2 4.6-4.3 5.2 2 .6 3.6 2.2 4.2 4.6h-2.4c-.5-1.6-1.7-2.8-3.4-3V20H8.4v-3.2C6.2 16.2 4.4 14 4 7z"/></svg>"#;
+// Icon24LogoVk from https://github.com/VKCOM/icons (MIT).
+const ICO_VK: &str = r#"<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M4.265 4.265C3 5.531 3 7.567 3 11.64v.72c0 4.073 0 6.11 1.265 7.375S7.567 21 11.64 21h.72c4.073 0 6.11 0 7.375-1.265S21 16.433 21 12.36v-.72c0-4.073 0-6.11-1.265-7.375S16.433 3 12.36 3h-.72C7.567 3 5.53 3 4.265 4.265M6 8.5c.096 4.682 2.556 7.5 6.61 7.5h.235v-2.679c1.476.15 2.577 1.254 3.026 2.679H18c-.577-2.132-2.075-3.31-3.005-3.76.93-.558 2.246-1.908 2.556-3.74h-1.937c-.406 1.49-1.615 2.84-2.77 2.968V8.5h-1.968v5.197c-1.197-.3-2.759-1.757-2.823-5.197z"/></svg>"#;
 const ICO_SPOTIFY: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm4.1 13.1a.6.6 0 0 1-.8.2c-2.3-1.4-5.1-1.7-8.5-.9a.6.6 0 1 1-.3-1.2c3.7-.8 6.9-.5 9.4 1.1.3.2.4.5.2.8zm1.2-2.6a.7.7 0 0 1-1 .2c-2.6-1.6-6.6-2.1-9.7-1.1a.7.7 0 0 1-.4-1.4c3.5-1.1 8-.6 11 1.3.3.2.4.6.1 1zm.1-2.7C14.4 9 9.5 8.8 7 9.6a.8.8 0 1 1-.5-1.6c2.9-.9 8.3-.7 11.6 1.2a.8.8 0 0 1-.7 1.4z"/></svg>"#;
 const ICO_TELEGRAM: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.5 4.5 3.7 11c-1.1.4-1.1 1.1-.2 1.4l4.3 1.3 1.7 5.1c.2.6.1.8.7.8.4 0 .6-.2.8-.4l2.4-2.3 4.4 3.2c.8.4 1.4.2 1.6-.8l2.9-13.4c.3-1.2-.4-1.7-1.8-1.4zM9.2 13.7l8.6-5.4c.4-.3.8-.1.5.2l-7.3 6.6-.3 3.1-1.5-4.5z"/></svg>"#;
 const ICO_YOUTUBE: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M22 12.2s0-3.2-.4-4.6c-.2-.9-.9-1.6-1.8-1.8C18.2 5.4 12 5.4 12 5.4s-6.2 0-7.8.4c-.9.2-1.6.9-1.8 1.8C2 9 2 12.2 2 12.2s0 3.2.4 4.6c.2.9.9 1.6 1.8 1.8 1.6.4 7.8.4 7.8.4s6.2 0 7.8-.4c.9-.2 1.6-.9 1.8-1.8.4-1.4.4-4.6.4-4.6zM10 15.5v-6.6l5.2 3.3-5.2 3.3z"/></svg>"#;
