@@ -29,24 +29,48 @@ button { cursor: pointer; }
 .mark { width: clamp(30px, 4vw, 65px); height: auto; }
 .word { width: clamp(105px, 12vw, 200px); height: auto; }
 .div { width: 1.5px; height: clamp(24px, 2.8vw, 46px); transform: skewX(-27deg); background: currentColor; margin-inline: 5px; font-size: 0; flex: none; }
-.pill { display: inline-flex; align-items: center; justify-content: center; min-height: clamp(32px, 2.8vw, 48px); padding: 0 clamp(12px, 2.2vw, 38px); border: 1.5px solid var(--fg); background: var(--bg); font-size: clamp(14px, 1.55vw, 25px); font-weight: 800; transform: skewX(-29deg); white-space: nowrap; }
+.pill { display: inline-flex; align-items: center; justify-content: center; min-height: clamp(32px, 2.8vw, 48px); padding: 0 clamp(12px, 2.2vw, 38px); border: 1.5px solid transparent; background: transparent; font-size: clamp(14px, 1.55vw, 25px); font-weight: 800; transform: skewX(-29deg); white-space: nowrap; }
 .pill span { transform: skewX(16deg); }
-.pill.on, .pill:hover { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.pill.on, .pill:hover { --button-fill: var(--accent); --button-edge: var(--accent); color: var(--accent-fg); }
 .search { flex: 1; display: flex; align-items: center; gap: 14px; min-width: 42px; }
 .search input { width: 100%; min-width: 0; height: 32px; border: 0; border-bottom: 1.5px solid var(--fg); background: transparent; }
 .icon { border: 0; background: transparent; display: grid; place-items: center; padding: 3px; }
 .icon svg { width: clamp(18px, 2vw, 35px); height: auto; }
-.lang, .who { font-size: 12px; font-weight: 700; }
+.lang { font-size: clamp(16px, 1.45vw, 23px); font-weight: 800; }
+.who { font-size: 12px; font-weight: 700; }
 .platforms { display: grid; grid-template-columns: .65fr repeat(5, 1fr); gap: 7px; padding: .8vw max(14px, 1.15vw) 1.1vw; }
-.plat { display: flex; align-items: center; justify-content: center; gap: clamp(4px, 1vw, 16px); min-height: clamp(36px, 3.55vw, 62px); border: 1.5px solid var(--fg); background: var(--bg); transform: skewX(-29deg); font-size: clamp(13px, 1.8vw, 30px); white-space: nowrap; }
+.plat { display: flex; align-items: center; justify-content: center; gap: clamp(4px, 1vw, 16px); min-height: clamp(36px, 3.55vw, 62px); border: 1.5px solid transparent; background: transparent; transform: skewX(-29deg); font-size: clamp(13px, 1.8vw, 30px); white-space: nowrap; }
 .plat i { display: grid; transform: skewX(29deg); }
 .plat svg { width: clamp(16px, 2.9vw, 48px); height: auto; }
 .plat b { transform: skewX(16deg); }
-.plat.on, .plat:hover { background: var(--accent); color: var(--accent-fg); }
+.plat.on, .plat:hover { --button-fill: var(--accent); color: var(--accent-fg); }
+.pill, .plat {
+  position: relative;
+  isolation: isolate;
+  --button-shape: polygon(0 0, 100% 0, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+}
+:is(.pill, .plat)::before, :is(.pill, .plat)::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  clip-path: var(--button-shape);
+}
+:is(.pill, .plat)::before { inset: -1.5px; background: var(--button-edge, var(--fg)); z-index: -2; }
+:is(.pill, .plat)::after { inset: 0; background: var(--button-fill, var(--bg)); z-index: -1; }
+.links .pill:nth-child(2), .plat:nth-child(3n + 2) {
+  --button-shape: polygon(0 0, calc(100% - 13px) 0, 100% 9px, 100% 100%, 0 100%);
+}
+.top > .pill, .plat:nth-child(3n) {
+  --button-shape: polygon(10px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 12px) 100%, 0 100%, 0 8px);
+}
 .hero { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: .47vw; overflow: clip; }
-.shot, .tile { display: block; position: relative; min-width: 0; overflow: hidden; background: #191919; color: white; transform: skewX(-14deg); }
+.shot, .tile { display: block; position: relative; min-width: 0; overflow: hidden; background: #191919; color: white; transform: skewX(var(--card-skew, -14deg)) scaleX(var(--card-width, 1)); transition: transform .24s cubic-bezier(.2, .75, .3, 1); }
 .hero.featured { grid-template-columns: 19fr 32fr 18fr 16fr 16fr; }
-.shot:first-child, .shot:last-child { overflow: clip; }
+.shot:first-child, .tile:first-child { transform-origin: left center; }
+.shot:last-child:not(:only-child), .tile:last-child:not(:only-child) { transform-origin: right center; }
+@media (hover: hover) and (pointer: fine) {
+  .shot:hover, .tile:hover { --card-width: 1.13; z-index: 2; }
+}
 .screen, .tile > img { position: absolute; inset: 0; }
 .screen { background: linear-gradient(150deg, #292b2e, #111); }
 .screen img, .tile > img { width: 100%; height: 100%; object-fit: cover; transform: skewX(14deg) scale(1.35); transition: transform .25s ease; }
@@ -69,6 +93,7 @@ button { cursor: pointer; }
 .tile { flex: 0 0 calc((100% - 24px) / 4); height: clamp(58px, 5.5vw, 100px); scroll-snap-align: start; }
 .tile-cap { background: linear-gradient(90deg, #101010 62%, transparent 62%); min-height: 43%; font-size: clamp(13px, 1.4vw, 22px); }
 .tile-cap em { min-height: 26px; }
+.shot:nth-child(even) em, .tile:nth-child(odd) em { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 7px) 100%, 0 100%); }
 .empty { padding: 28px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
 .cell { border: 1px solid var(--fg); padding: 16px; background: var(--card); display: grid; gap: 10px; }
@@ -100,7 +125,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #111; color: #
   .brand { margin-right: auto; }
   .platforms { display: flex; overflow: auto; padding: 8px 14px 12px; }
   .plat { padding-inline: 14px; }
-  .shot, .tile { transform: skewX(-6deg); }
+  .shot, .tile { --card-skew: -6deg; }
   .screen img, .tile > img { transform: skewX(6deg) scale(1.16); }
   .shot:hover img, .tile:hover img { transform: skewX(6deg) scale(1.24); }
 }
