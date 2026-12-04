@@ -56,7 +56,7 @@
         headers: { "x-nihilist": "fragment" },
         credentials: "same-origin"
       });
-      if (!res.ok) throw new Error(res.statusText);
+      if (!res.ok && res.status !== 404) throw new Error(res.statusText);
       const html = await res.text();
       if (id !== navigation) return;
       const doc = new DOMParser().parseFromString(html, "text/html");
@@ -79,6 +79,11 @@
       if (push && final.href !== location.href) history.pushState({}, "", final.pathname + final.search);
       syncHeader();
       document.title = next.dataset.title;
+      const metadata = doc.getElementById("page-seo");
+      if (metadata) {
+        document.head.querySelectorAll("[data-seo]").forEach((node) => node.remove());
+        document.head.append(metadata.content);
+      }
       if (push) window.scrollTo(0, 0);
     } catch (e) {
       if (id === navigation) error.hidden = false;

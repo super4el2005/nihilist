@@ -1,6 +1,9 @@
 //! NIHILIST marketplace. First response is server HTML, then the shell navigates
 //! as a single page. The cabinet script is sent only to a signed-in browser.
 
+mod seo;
+
+use seo::Page;
 use std::collections::VecDeque;
 use std::fs::File;
 use std::io::Read;
@@ -37,6 +40,7 @@ struct Inner {
     db: Mutex<Connection>,
     http: reqwest::Client,
     base: String,
+    seo_base: String,
     db_path: String,
     client_id: String,
     client_secret: String,
@@ -216,8 +220,9 @@ struct YaInfo {
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let db_path = std::env::var("DATABASE_PATH").unwrap_or_else(|_| "nihilist.db".to_string());
-    let base = std::env::var("PUBLIC_BASE_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".to_string());
-    let base = base.trim_end_matches('/').to_string();
+    let public_base = std::env::var("PUBLIC_BASE_URL").ok().filter(|base| !base.trim().is_empty());
+    let base = public_base.as_deref().unwrap_or("http://127.0.0.1:8080").trim_end_matches('/').to_owned();
+    let seo_base = public_base.as_deref().unwrap_or(seo::DEFAULT_ORIGIN).trim_end_matches('/').to_owned();
     let port: u16 = std::env::var("PORT").ok().and_then(|s| s.parse().ok()).unwrap_or(8080);
     let conn = open_db(&db_path).unwrap_or_else(|err| {
         eprintln!("nihilist: {err}");
@@ -234,6 +239,7 @@ async fn main() {
             http,
             secure: base.starts_with("https://"),
             base,
+            seo_base,
             db_path,
             client_id: std::env::var("YANDEX_CLIENT_ID").unwrap_or_default(),
             client_secret: std::env::var("YANDEX_CLIENT_SECRET").unwrap_or_default(),
@@ -244,6 +250,14 @@ async fn main() {
     let router = Router::new()
         .route("/", get(root))
         .route("/health", get(health))
+        .route("/robots.txt", get(robots))
+        .route("/sitemap.xml", get(sitemap))
+        .route("/sitemaps/{file}", get(sitemap_part))
+        .route("/favicon.ico", get(|| static_asset("image/x-icon", include_bytes!("brand/favicon.ico"))))
+        .route("/favicon.svg", get(|| static_asset("image/svg+xml", include_bytes!("brand/favicon.svg"))))
+        .route("/favicon-96.png", get(|| static_asset("image/png", include_bytes!("brand/favicon-96.png"))))
+        .route("/apple-touch-icon.png", get(|| static_asset("image/png", include_bytes!("brand/apple-touch-icon.png"))))
+        .route("/social-preview.jpg", get(|| static_asset("image/jpeg", include_bytes!("brand/social-preview.jpg"))))
         .route("/art/{file}", get(artwork))
         .route("/auth/callback", get(callback))
         .route("/api/me", get(api_me))
@@ -318,9 +332,65 @@ async fn health() -> &'static str {
     "ok"
 }
 
+async fn static_asset(content_type: &'static str, bytes: &'static [u8]) -> Response {
+    ([(header::CONTENT_TYPE, content_type), (header::CACHE_CONTROL, "public, max-age=86400")], bytes).into_response()
+}
+
+async fn robots(State(app): State<App>) -> Response {
+    (
+        [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+        format!("User-agent: *\nDisallow: /api/\nDisallow: /auth/\nSitemap: {}/sitemap.xml\n", app.inner.seo_base),
+    ).into_response()
+}
+
+const SITEMAP_BATCH: i64 = 20_000;
+
+async fn sitemap(State(app): State<App>) -> Response {
+    let count: i64 = match app.db(|conn| conn.query_row("SELECT COUNT(*) FROM presets WHERE is_public = 1", [], |row| row.get(0))) {
+        Ok(count) => count,
+        Err(err) => return server_err(err),
+    };
+    if count <= SITEMAP_BATCH {
+        return sitemap_entries(&app, 0);
+    }
+    let base = &app.inner.seo_base;
+    let mut xml = String::from(r#"<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">"#);
+    for page in 0..=(count - 1) / SITEMAP_BATCH {
+        xml.push_str(&format!("<sitemap><loc>{}</loc></sitemap>", esc(&format!("{base}/sitemaps/{page}.xml"))));
+    }
+    xml.push_str("</sitemapindex>");
+    sitemap_response(xml)
+}
+
+async fn sitemap_part(State(app): State<App>, Path(file): Path<String>) -> Response {
+    let Some(offset) = file.strip_suffix(".xml").and_then(|page| page.parse::<i64>().ok())
+        .filter(|page| *page >= 0).and_then(|page| page.checked_mul(SITEMAP_BATCH)) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    sitemap_entries(&app, offset)
+}
+
+fn sitemap_entries(app: &App, offset: i64) -> Response {
+    let entries = app.db(|conn| {
+        let mut stmt = conn.prepare_cached("SELECT id FROM presets WHERE is_public = 1 ORDER BY id LIMIT ?1 OFFSET ?2")?;
+        let rows = stmt.query_map(params![SITEMAP_BATCH, offset], |row| row.get::<_, i64>(0))?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+    });
+    match entries {
+        Ok(ids) if offset != 0 && ids.is_empty() => StatusCode::NOT_FOUND.into_response(),
+        Ok(ids) => sitemap_response(seo::sitemap(&app.inner.seo_base, offset == 0, &ids)),
+        Err(err) => server_err(err),
+    }
+}
+
+fn sitemap_response(xml: String) -> Response {
+    ([(header::CONTENT_TYPE, "application/xml; charset=utf-8"), (header::CACHE_CONTROL, "public, max-age=300")], xml).into_response()
+}
+
 async fn root(State(app): State<App>, headers: HeaderMap) -> Response {
     let lang = cookie_value(&headers, "lang").filter(|v| v == "en" || v == "ru").unwrap_or_else(|| preferred_lang(&headers).to_string());
     let mut res = redirect(&format!("/{lang}"));
+    res.headers_mut().insert(header::VARY, HeaderValue::from_static("Cookie, Accept-Language"));
     push_cookie(&mut res, &cookie_str("lang", &lang, 31_536_000, app.inner.secure, false));
     res
 }
@@ -333,7 +403,7 @@ async fn catalog(State(app): State<App>, Path(lang): Path<String>, Query(q): Que
     let fragment = is_fragment(&headers);
     let platform = if q.platform.is_empty() { "*" } else { q.platform.as_str() };
     let search = clip(q.q.trim(), 80);
-    let key = format!("cat|{lang}|{}|{platform}|{search}|{fragment}", theme_of(&headers));
+    let key = format!("cat|{lang}|{}|{}|{}|{fragment}", theme_of(&headers), qenc(platform), qenc(&search));
     if user.is_none() {
         if let Some(res) = cached(&app, &key, &headers, lang) {
             return res;
@@ -344,10 +414,11 @@ async fn catalog(State(app): State<App>, Path(lang): Path<String>, Query(q): Que
         Err(err) => return server_err(err),
     };
     let main = render_catalog(lang, &search, platform, &cards);
+    let page = if !search.is_empty() { Page::Search } else if platform != "*" { Page::Filter } else { Page::Catalog };
     if user.is_some() {
-        return finish_private(&app, lang, &theme_of(&headers), user.as_ref(), &main, fragment);
+        return finish_private(&app, lang, &theme_of(&headers), user.as_ref(), &main, fragment, page);
     }
-    finish_public(&app, &key, lang, &theme_of(&headers), &main, fragment, &headers)
+    finish_public(&app, &key, lang, &theme_of(&headers), &main, fragment, &headers, page)
 }
 
 async fn help_page(State(app): State<App>, Path(lang): Path<String>, headers: HeaderMap) -> Response {
@@ -356,7 +427,7 @@ async fn help_page(State(app): State<App>, Path(lang): Path<String>, headers: He
     };
     let user = session_user(&app, &headers);
     let main = render_help(lang, user.is_some());
-    finish_private(&app, lang, &theme_of(&headers), user.as_ref(), &main, is_fragment(&headers))
+    finish_private(&app, lang, &theme_of(&headers), user.as_ref(), &main, is_fragment(&headers), Page::Help)
 }
 
 async fn my_page(State(app): State<App>, Path(lang): Path<String>, headers: HeaderMap) -> Response {
@@ -373,7 +444,7 @@ async fn my_page(State(app): State<App>, Path(lang): Path<String>, headers: Head
     } else {
         render_login(lang, &app, false)
     };
-    finish_private(&app, lang, &theme_of(&headers), user.as_ref(), &main, fragment)
+    finish_private(&app, lang, &theme_of(&headers), user.as_ref(), &main, fragment, Page::Profile)
 }
 
 async fn my_post(State(app): State<App>, Path(lang): Path<String>, headers: HeaderMap, Form(form): Form<MyForm>) -> Response {
@@ -419,7 +490,12 @@ async fn preset_page(State(app): State<App>, Path((lang, id)): Path<(String, i64
     let owner = user.as_ref().map(|u| u.id);
     let loaded = match app.db(|conn| load_preset(conn, id, owner)) {
         Ok(Some(preset)) => preset,
-        Ok(None) => return finish_private(&app, lang, &theme_of(&headers), user.as_ref(), &format!("<p>{}</p>", t(lang, "missing")), fragment),
+        Ok(None) => {
+            let main = format!(r#"<section class="detail"><h1>{}</h1></section>"#, t(lang, "missing"));
+            let mut response = finish_private(&app, lang, &theme_of(&headers), user.as_ref(), &main, fragment, Page::Missing);
+            *response.status_mut() = StatusCode::NOT_FOUND;
+            return response;
+        }
         Err(err) => return server_err(err),
     };
     let main = render_preset(lang, &loaded);
@@ -428,9 +504,9 @@ async fn preset_page(State(app): State<App>, Path((lang, id)): Path<(String, i64
         if let Some(res) = cached(&app, &key, &headers, lang) {
             return res;
         }
-        return finish_public(&app, &key, lang, &theme_of(&headers), &main, fragment, &headers);
+        return finish_public(&app, &key, lang, &theme_of(&headers), &main, fragment, &headers, Page::Preset(&loaded));
     }
-    finish_private(&app, lang, &theme_of(&headers), user.as_ref(), &main, fragment)
+    finish_private(&app, lang, &theme_of(&headers), user.as_ref(), &main, fragment, Page::Preset(&loaded))
 }
 
 async fn login(State(app): State<App>, Path(lang): Path<String>, headers: HeaderMap) -> Response {
@@ -442,7 +518,7 @@ async fn login(State(app): State<App>, Path(lang): Path<String>, headers: Header
     }
     if app.inner.client_id.is_empty() || app.inner.client_secret.is_empty() {
         let main = render_login(lang, &app, true);
-        return finish_private(&app, lang, &theme_of(&headers), None, &main, is_fragment(&headers));
+        return finish_private(&app, lang, &theme_of(&headers), None, &main, is_fragment(&headers), Page::Login);
     }
     let Some(state) = random_hex(16) else {
         return server_err("random".to_string());
@@ -455,6 +531,8 @@ async fn login(State(app): State<App>, Path(lang): Path<String>, headers: Header
         qenc(&state)
     );
     let mut res = redirect(&url);
+    res.headers_mut().insert("x-robots-tag", HeaderValue::from_static("noindex"));
+    res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
     push_cookie(&mut res, &cookie_str("oauth_state", &state, 600, app.inner.secure, true));
     push_cookie(&mut res, &cookie_str("oauth_lang", lang, 600, app.inner.secure, true));
     res
@@ -665,8 +743,8 @@ async fn api_delete(State(app): State<App>, Path(id): Path<i64>, headers: Header
     }
 }
 
-fn finish_public(app: &App, key: &str, lang: &str, theme: &str, main: &str, fragment: bool, headers: &HeaderMap) -> Response {
-    let body = document(lang, theme, None, main, fragment);
+fn finish_public(app: &App, key: &str, lang: &str, theme: &str, main: &str, fragment: bool, headers: &HeaderMap, page: Page<'_>) -> Response {
+    let body = document(lang, theme, None, main, fragment, page.metadata(&app.inner.seo_base, lang));
     let gen = app.inner.generation.load(Ordering::Relaxed);
     let etag = format!("\"{gen:x}-{:x}\"", fnv(&body));
     if headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()) == Some(etag.as_str()) {
@@ -688,9 +766,8 @@ fn finish_public(app: &App, key: &str, lang: &str, theme: &str, main: &str, frag
     html_response(lang, &body, Some(&etag), true)
 }
 
-fn finish_private(app: &App, lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: bool) -> Response {
-    let _ = app;
-    html_response(lang, &document(lang, theme, user, main, fragment), None, false)
+fn finish_private(app: &App, lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: bool, page: Page<'_>) -> Response {
+    html_response(lang, &document(lang, theme, user, main, fragment, page.metadata(&app.inner.seo_base, lang)), None, false)
 }
 
 fn cached(app: &App, key: &str, headers: &HeaderMap, lang: &str) -> Option<Response> {
@@ -734,8 +811,8 @@ fn bump(app: &App) {
     }
 }
 
-fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: bool) -> String {
-    let title = format!("NIHILIST — {}", t(lang, "catalog"));
+fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: bool, metadata: seo::Metadata) -> String {
+    let seo::Metadata { title, tags } = metadata;
     let other = if lang == "en" { "ru" } else { "en" };
     let account = if user.is_some() {
         format!(
@@ -776,7 +853,7 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
     );
     let content = format!(r#"<main id="main" data-title="{}">{main}</main>"#, esc(&title));
     if fragment {
-        return format!("{top}{content}");
+        return format!(r#"<template id="page-seo">{tags}</template>{top}{content}"#);
     }
     format!(r#"<!doctype html>
 <html lang="{lang}" data-theme="{theme}" data-user="{user_flag}">
@@ -784,6 +861,11 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+{tags}
 <style>{CSS}</style>
 </head>
 <body>
@@ -848,7 +930,7 @@ fn render_catalog(lang: &str, q: &str, platform: &str, cards: &[Card]) -> String
     if cards.is_empty() {
         hero = format!(r#"<p class="empty">{}</p>"#, t(lang, "empty"));
     }
-    format!(r#"<nav class="platforms">{platforms}</nav>{hero}{strip}"#)
+    format!(r#"<h1 class="visually-hidden">{}</h1><nav class="platforms">{platforms}</nav>{hero}{strip}"#, t(lang, "catalog_heading"))
 }
 
 fn hero_cover(artwork: Option<&str>, position: usize) -> String {
@@ -1020,6 +1102,7 @@ fn t(lang: &str, key: &str) -> &'static str {
     let en = lang == "en";
     match key {
         "catalog" => if en { "Catalog" } else { "Каталог" },
+        "catalog_heading" => if en { "Website presets" } else { "Пресеты для сайтов" },
         "my" => if en { "My presets" } else { "Мои пресеты" },
         "login" => if en { "Sign in" } else { "Войти" },
         "logout" => if en { "Sign out" } else { "Выйти" },
@@ -1228,7 +1311,7 @@ fn load_preset(conn: &Connection, id: i64, owner: Option<i64>) -> rusqlite::Resu
     let Some((host, name, description, public, payload, user_id, author)) = row else {
         return Ok(None);
     };
-    if public == 0 && owner != user_id {
+    if public == 0 && (owner.is_none() || owner != user_id) {
         return Ok(None);
     }
     let value: Value = serde_json::from_str(&payload).unwrap_or(json!({}));
