@@ -81,14 +81,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release delete current --yes || true
-          git push origin :refs/tags/current || true
-          git tag -f current
-          git push origin refs/tags/current
-          gh release create current marketplace bridge.rs nihilist-extension.zip bridge-bin/bridge-* \
-            --title "NIHILIST" \
-            --latest \
-            --notes "Linux marketplace binary, prebuilt NIHILIST Bridge for macOS, Linux and Windows, and the unpacked extension."
+          tag="build-${GITHUB_SHA:0:12}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" marketplace bridge.rs nihilist-extension.zip bridge-bin/bridge-* --clobber
+            gh release edit "$tag" --draft=false --latest
+          else
+            gh release create "$tag" marketplace bridge.rs nihilist-extension.zip bridge-bin/bridge-* \
+              --target "$GITHUB_SHA" \
+              --title "NIHILIST" \
+              --latest \
+              --notes "Linux marketplace binary, prebuilt NIHILIST Bridge for macOS, Linux and Windows, and the unpacked extension."
+          fi
       - name: Install the binary
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
