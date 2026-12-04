@@ -877,16 +877,17 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
 </html>"#, title = esc(&title))
 }
 
+const PLATFORMS: [(&str, &str, &str); 5] = [
+    ("music.yandex.ru", "Я.Музыка", ICO_MUSIC),
+    ("vk.com", "VK", ICO_VK),
+    ("open.spotify.com", "Spotify", ICO_SPOTIFY),
+    ("web.telegram.org", "Telegram", ICO_TELEGRAM),
+    ("www.youtube.com", "YouTube", ICO_YOUTUBE),
+];
+
 fn render_catalog(lang: &str, q: &str, platform: &str, cards: &[Card]) -> String {
     let mut platforms = String::new();
-    for (id, label, icon) in [
-        ("*", t(lang, "all"), ""),
-        ("music.yandex.ru", "Я.Музыка", ICO_MUSIC),
-        ("vk.com", "VK", ICO_VK),
-        ("open.spotify.com", "Spotify", ICO_SPOTIFY),
-        ("web.telegram.org", "Telegram", ICO_TELEGRAM),
-        ("www.youtube.com", "YouTube", ICO_YOUTUBE),
-    ] {
+    for (id, label, icon) in std::iter::once(("*", t(lang, "all"), "")).chain(PLATFORMS) {
         let on = if platform == id { " on" } else { "" };
         let mut query = Vec::new();
         if id != "*" { query.push(format!("platform={id}")); }
@@ -960,21 +961,30 @@ fn render_help(lang: &str, signed_in: bool) -> String {
     let steps = if lang == "en" {
         [
             r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Download the extension</a> and unzip it. Open <a href="chrome://extensions" data-chrome-link><code>chrome://extensions</code></a>, turn on Developer mode, then choose Load unpacked and select the folder."#,
-            "Open the extension and sign in with Yandex. Open the site you want to customise.",
+            "Sign in from the extension, then open the site you want to customise.",
             "In the extension, open Marketplace and click a preset cover to apply it. Use Save to add it to My presets. Select Original to restore the site.",
             "To make your own preset, add CSS under My presets → Create preset. To work with an agent, use Copy prompt and follow the connection steps.",
         ]
     } else {
         [
             r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Скачайте расширение</a> и распакуйте архив. На странице <a href="chrome://extensions" data-chrome-link><code>chrome://extensions</code></a> включите режим разработчика, нажмите «Загрузить распакованное расширение» и выберите папку."#,
-            "Откройте расширение и войдите через Яндекс. Перейдите на сайт, который хотите изменить.",
+            "Войдите из расширения, затем откройте сайт, который хотите изменить.",
             "В расширении откройте «Маркетплейс» и нажмите на обложку пресета. Кнопка «Сохранить» добавит его в «Мои пресеты». Чтобы вернуть вид сайта, выберите «Оригинал».",
             "Чтобы сделать свой пресет, добавьте CSS в «Мои пресеты» → «Создать пресет». Для работы с агентом нажмите «Скопировать промпт» и следуйте шагам подключения.",
         ]
     };
+    let titles = if lang == "en" {
+        ["Install the extension", "Sign in with Yandex", "Apply a preset", "Make your own"]
+    } else {
+        ["Установите расширение", "Войдите через Яндекс", "Примените пресет", "Сделайте свой пресет"]
+    };
+    let items: String = titles.into_iter().zip(steps).enumerate().map(|(i, (title, body))| {
+        let n = i + 1;
+        format!(r#"<li><div class="guide-step"><span aria-hidden="true">{n:02}</span><h2>{title}</h2></div><p>{body}</p></li>"#)
+    }).collect();
     format!(
-        r#"<section class="guide"><h1>{}</h1><ol><li>{}</li><li>{}</li><li>{}</li><li>{}</li></ol><p id="chrome-link-status" role="status" data-copied="{}" data-fallback="{}"></p><div>{sign_in}</div></section>"#,
-        t(lang, "help"), steps[0], steps[1], steps[2], steps[3],
+        r#"<section class="guide"><h1>{}</h1><ol role="list">{items}</ol><p id="chrome-link-status" role="status" data-copied="{}" data-fallback="{}"></p>{sign_in}</section>"#,
+        t(lang, "help"),
         if lang == "en" { "Address copied. Paste it into the Chrome address bar." } else { "Адрес скопирован. Вставьте его в адресную строку Chrome." },
         if lang == "en" { "Enter chrome://extensions in the Chrome address bar." } else { "Введите chrome://extensions в адресной строке Chrome." },
     )
@@ -1036,21 +1046,53 @@ fn render_my(lang: &str, user: &User, cards: &[Card], hosts: &[String]) -> Strin
     )
 }
 
+fn service_link(host: &str, label: &str) -> String {
+    let Ok(url) = reqwest::Url::parse(&format!("https://{host}/")) else {
+        return String::new();
+    };
+    if url.host_str().is_none() || !url.username().is_empty() || url.password().is_some() || url.path() != "/" || url.query().is_some() || url.fragment().is_some() {
+        return String::new();
+    }
+    format!(r#"<a class="pill" href="{}" target="_blank" rel="noopener noreferrer"><span>{} <span aria-hidden="true">↗</span></span></a>"#, esc(url.as_str()), esc(label))
+}
+
 fn render_preset(lang: &str, preset: &PresetOut) -> String {
+    let artwork = cover(preset.artwork.as_deref());
+    let artwork = if artwork.is_empty() { artwork } else { format!(r#"<div class="detail-art">{artwork}</div>"#) };
+    let description = if preset.description.is_empty() { String::new() } else {
+        format!("<p>{}</p>", esc(&blurb(lang, &preset.name, &preset.description)))
+    };
+    let author = esc(if preset.author.is_empty() { "NIHILIST" } else { &preset.author });
+    let target = if preset.host == "*" {
+        let links: String = PLATFORMS.iter().map(|(host, label, _)| service_link(host, label)).collect();
+        format!(r#"<p class="lead">{}</p><div class="detail-services">{links}</div>"#, t(lang, "any_site"))
+    } else {
+        let label = PLATFORMS.iter().find(|(host, _, _)| *host == preset.host)
+            .map_or(preset.host.as_str(), |(_, label, _)| *label);
+        let link = service_link(&preset.host, label);
+        if link.is_empty() {
+            format!(r#"<p class="lead">{}</p>"#, esc(&preset.host))
+        } else {
+            format!(r#"<div class="detail-services">{link}</div>"#)
+        }
+    };
+    let code = if preset.css.is_empty() { String::new() } else {
+        format!(r#"<details class="detail-code"><summary>{}</summary><pre><code>{}</code></pre></details>"#, t(lang, "show_css"), esc(&preset.css))
+    };
     format!(
         r#"<article class="detail">
-<div class="detail-art">{}</div>
-<h1>{}</h1>
-<p class="lead">{} · {}</p>
-<p>{}</p>
-<pre>{}</pre>
+<div class="detail-split">
+  <div class="detail-info">
+    <h1>{name}</h1>
+    <p class="detail-author">{author}</p>
+    {description}
+    {target}
+  </div>
+  {artwork}
+</div>
+{code}
 </article>"#,
-        cover(preset.artwork.as_deref()),
-        esc(&preset.name),
-        esc(&preset.host),
-        esc(if preset.author.is_empty() { "NIHILIST" } else { preset.author.as_str() }),
-        esc(&blurb(lang, &preset.name, &preset.description)),
-        esc(&preset.css)
+        name = esc(&preset.name),
     )
 }
 
@@ -1122,6 +1164,8 @@ fn t(lang: &str, key: &str) -> &'static str {
         "lead" => if en { "A preset replaces the frontend of the site you open in the extension." } else { "Пресет заменяет фронтенд сайта, который вы открыли в расширении." },
         "name" => if en { "Name" } else { "Название" },
         "host" => if en { "Site host" } else { "Хост сайта" },
+        "any_site" => if en { "Works on any website" } else { "Подходит для любого сайта" },
+        "show_css" => if en { "View CSS" } else { "Посмотреть CSS" },
         "any_host" => if en { "Any" } else { "Любой" },
         "description" => if en { "Description" } else { "Описание" },
         "public" => if en { "Show in the catalog" } else { "Показать в каталоге" },
