@@ -7,8 +7,7 @@ const I18N = {
     login: "Войти через Яндекс",
     mine: "Мои пресеты",
     market: "Маркетплейс",
-    create: "+ Создать пресет",
-    import: "Импорт JSON",
+    bridgeHeading: "Создать пресет с ИИ",
     prompt: "Скопировать промпт",
     mcp: "Подключить MCP",
     mcpOn: "MCP подключен",
@@ -19,15 +18,12 @@ const I18N = {
     theme: "Тёмная тема",
     themeBack: "Светлая тема",
     lang: "English",
-    name: "Название",
     original: "Оригинал",
     empty: "Пресеты появятся здесь.",
     applied: "Пресет включен на этой вкладке.",
     copied: "Промпт скопирован.",
     saved: "Пресет сохранен.",
-    needName: "Нужно название.",
     host: "Сайт",
-    cancel: "Закрыть",
     previewError: "Выберите обычную вкладку сайта.",
     connection: "Подключение к MCP",
     settings: "Настройки",
@@ -41,8 +37,7 @@ const I18N = {
     login: "Sign in with Yandex",
     mine: "My presets",
     market: "Marketplace",
-    create: "+ Create preset",
-    import: "Import JSON",
+    bridgeHeading: "Create a preset with AI",
     prompt: "Copy prompt",
     mcp: "Connect MCP",
     mcpOn: "MCP connected",
@@ -53,15 +48,12 @@ const I18N = {
     theme: "Dark theme",
     themeBack: "Light theme",
     lang: "Русский",
-    name: "Name",
     original: "Original",
     empty: "Presets will show up here.",
     applied: "Preset is on for this tab.",
     copied: "Prompt copied.",
     saved: "Preset saved.",
-    needName: "Name is required.",
     host: "Site",
-    cancel: "Close",
     previewError: "Select a regular website tab.",
     connection: "Connecting to MCP",
     settings: "Settings",
@@ -132,13 +124,10 @@ function paint() {
   $("tab-market").textContent = text("market");
   $("tab-mine").className = tab === "mine" ? "on" : "";
   $("tab-market").className = tab === "market" ? "on" : "";
-  $("create").textContent = text("create");
-  $("import").textContent = text("import");
+  $("bridge-heading").textContent = text("bridgeHeading");
   $("prompt").textContent = text("prompt");
-  $("save").textContent = text("save");
   $("market-save").textContent = text("save");
   $("apply-label").textContent = text("apply");
-  $("cancel").textContent = text("cancel");
   $("gear").setAttribute("aria-label", text("settings"));
   $("prev").setAttribute("aria-label", text("previous"));
   $("next").setAttribute("aria-label", text("next"));
@@ -149,7 +138,6 @@ function paint() {
   $("tab-market").setAttribute("aria-pressed", String(tab === "market"));
   $("code").textContent = text("code");
   $("port-label").textContent = text("port");
-  $("name-label").textContent = text("name");
   $("catalog").textContent = text("catalog") + " ↗";
   $("catalog").href = SITE + "/" + lang;
   $("theme").textContent = theme === "dark" ? text("themeBack") : text("theme");
@@ -239,15 +227,7 @@ function renderPresets(message = text("empty")) {
     $("list").append(empty);
   }
   for (const card of visible) {
-    const row = presetRow(card.name, String(card.id) === activeId, () => activate(card));
-    const details = document.createElement("button");
-    details.type = "button";
-    details.className = "more";
-    details.textContent = "•••";
-    details.setAttribute("aria-label", text("code") + " — " + card.name);
-    details.onclick = () => showEditor(card).catch((e) => status(e.message));
-    row.append(details);
-    $("list").append(row);
+    $("list").append(presetRow(card.name, String(card.id) === activeId, () => activate(card)));
   }
 }
 
@@ -261,14 +241,6 @@ function presetRow(name, selected, action) {
   button.onclick = () => action().catch((e) => status(e.message));
   row.append(button);
   return row;
-}
-
-async function showEditor(card) {
-  const full = await api("/api/presets/" + card.id);
-  $("name").value = full.name;
-  $("css").value = full.css || "";
-  $("editor").hidden = false;
-  $("css").focus();
 }
 
 async function restoreOriginal() {
@@ -332,35 +304,6 @@ $("login").onclick = () => chrome.tabs.create({ url: SITE + "/" + lang + "/login
 $("tab-mine").onclick = async () => { tab = "mine"; paint(); await loadPresets(); };
 $("tab-market").onclick = async () => { tab = "market"; paint(); await loadPresets(); };
 $("platform").onchange = () => { paintPlatform(); if (user) loadPresets(); };
-$("create").onclick = () => {
-  $("name").value = "";
-  $("css").value = "";
-  $("editor").hidden = false;
-  $("name").focus();
-};
-$("cancel").onclick = () => { $("editor").hidden = true; };
-$("save").onclick = async () => {
-  const name = $("name").value.trim();
-  if (!name) { status(text("needName")); return; }
-  try {
-    await api("/api/presets", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-nihilist": "1" },
-      body: JSON.stringify({
-        name,
-        host: currentHost || "*",
-        css: $("css").value,
-        replaceStyles: true,
-        public: true
-      })
-    });
-    status(text("saved"));
-    $("editor").hidden = true;
-    tab = "mine";
-    paint();
-    await loadPresets();
-  } catch (e) { status(e.message); }
-};
 function moveMarket(step) {
   marketIndex = (marketIndex + step + presets.length) % presets.length;
   renderPresets();
@@ -403,17 +346,6 @@ $("market-save").onclick = async () => {
   } finally {
     $("market-save").disabled = false;
   }
-};
-$("import").onclick = () => $("file").click();
-$("file").onchange = async () => {
-  const file = $("file").files && $("file").files[0];
-  if (!file) return;
-  try {
-    const body = JSON.parse(await file.text());
-    await api("/api/presets", { method: "POST", headers: { "content-type": "application/json", "x-nihilist": "1" }, body: JSON.stringify(body) });
-    status(text("saved"));
-    await loadPresets();
-  } catch (e) { status(e.message); }
 };
 $("prompt").onclick = async () => {
   const port = Number($("port").value) || 3920;

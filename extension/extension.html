@@ -33,24 +33,14 @@
       <select id="platform" aria-label="Платформа"></select>
     </div>
     <div class="mine" id="mine">
-    <div class="list" id="list"></div>
-    <button class="wide" id="create" type="button"></button>
-    <form id="editor" hidden>
-      <label for="name" id="name-label"></label>
-      <input id="name" type="text" maxlength="80">
-      <label for="css">CSS</label>
-      <textarea id="css"></textarea>
-      <div class="row">
-        <button class="primary" id="save" type="button"></button>
-        <button type="button" id="cancel"></button>
-      </div>
-    </form>
-    <button type="button" id="import"></button>
-    <input id="file" type="file" accept="application/json,.json" hidden>
-    <div class="row utility">
-      <button type="button" id="mcp"></button>
-      <button type="button" id="prompt"></button>
-    </div>
+      <div class="list" id="list"></div>
+      <section class="utility" aria-labelledby="bridge-heading">
+        <h2 id="bridge-heading"></h2>
+        <div class="row">
+          <button type="button" class="primary" id="prompt"></button>
+          <button type="button" id="mcp"></button>
+        </div>
+      </section>
     </div>
     <div id="market" hidden>
       <p class="market-empty" id="market-empty" hidden></p>

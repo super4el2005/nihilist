@@ -168,18 +168,9 @@ struct ListQuery {
     mine: u8,
 }
 
-#[derive(Deserialize, Default)]
-struct MyForm {
-    #[serde(default)]
-    name: String,
-    #[serde(default)]
-    host: String,
-    #[serde(default)]
-    description: String,
-    #[serde(default)]
-    public: String,
-    #[serde(default)]
-    delete_id: String,
+#[derive(Deserialize)]
+struct DeletePresetForm {
+    delete_id: i64,
 }
 
 #[derive(Deserialize)]
@@ -437,8 +428,8 @@ async fn my_page(State(app): State<App>, Path(lang): Path<String>, headers: Head
     let user = session_user(&app, &headers);
     let fragment = is_fragment(&headers);
     let main = if let Some(user) = user.as_ref() {
-        match app.db(|conn| Ok::<_, rusqlite::Error>((list_mine(conn, user.id)?, list_hosts(conn, user.id)?))) {
-            Ok((cards, hosts)) => render_my(lang, user, &cards, &hosts),
+        match app.db(|conn| list_mine(conn, user.id)) {
+            Ok(cards) => render_my(lang, user, &cards),
             Err(err) => return server_err(err),
         }
     } else {
@@ -447,7 +438,7 @@ async fn my_page(State(app): State<App>, Path(lang): Path<String>, headers: Head
     finish_private(&app, lang, &theme_of(&headers), user.as_ref(), &main, fragment, Page::Profile)
 }
 
-async fn my_post(State(app): State<App>, Path(lang): Path<String>, headers: HeaderMap, Form(form): Form<MyForm>) -> Response {
+async fn my_post(State(app): State<App>, Path(lang): Path<String>, headers: HeaderMap, Form(form): Form<DeletePresetForm>) -> Response {
     let Some(lang) = norm_lang(&lang) else {
         return redirect("/ru");
     };
@@ -457,24 +448,7 @@ async fn my_post(State(app): State<App>, Path(lang): Path<String>, headers: Head
     let Some(user) = session_user(&app, &headers) else {
         return redirect(&format!("/{lang}/login"));
     };
-    let result = if let Ok(id) = form.delete_id.parse::<i64>() {
-        app.db(|conn| delete_owned(conn, user.id, id))
-    } else {
-        let host = form.host.trim();
-        let host = if host.is_empty() || host == t(lang, "any_host") { "*" } else { host };
-        let input = PresetIn {
-            name: form.name,
-            host: host.to_ascii_lowercase(),
-            description: form.description,
-            public: form.public == "on",
-            css: String::new(),
-            js: String::new(),
-            replace_styles: false,
-            replacements: Vec::new(),
-        };
-        app.db(|conn| insert_preset(conn, &app.inner.db_path, Some(user.id), &input).map(|_| ()))
-    };
-    if let Err(err) = result {
+    if let Err(err) = app.db(|conn| delete_owned(conn, user.id, form.delete_id)) {
         return text(StatusCode::BAD_REQUEST, err);
     }
     bump(&app);
@@ -963,14 +937,14 @@ fn render_help(lang: &str, signed_in: bool) -> String {
             r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Download the extension</a> and unzip it. Open <a href="chrome://extensions" data-chrome-link><code>chrome://extensions</code></a>, turn on Developer mode, then choose Load unpacked and select the folder."#,
             "Sign in from the extension, then open the site you want to customise.",
             "In the extension, open Marketplace and click a preset cover to apply it. Use Save to add it to My presets. Select Original to restore the site.",
-            "To make your own preset, add CSS under My presets → Create preset. To work with an agent, use Copy prompt and follow the connection steps.",
+            "Open the target site. In the extension, click Copy prompt, send it to your AI agent and follow the steps to connect NIHILIST Bridge. Tell the agent what you want to change.",
         ]
     } else {
         [
             r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Скачайте расширение</a> и распакуйте архив. На странице <a href="chrome://extensions" data-chrome-link><code>chrome://extensions</code></a> включите режим разработчика, нажмите «Загрузить распакованное расширение» и выберите папку."#,
             "Войдите из расширения, затем откройте сайт, который хотите изменить.",
             "В расширении откройте «Маркетплейс» и нажмите на обложку пресета. Кнопка «Сохранить» добавит его в «Мои пресеты». Чтобы вернуть вид сайта, выберите «Оригинал».",
-            "Чтобы сделать свой пресет, добавьте CSS в «Мои пресеты» → «Создать пресет». Для работы с агентом нажмите «Скопировать промпт» и следуйте шагам подключения.",
+            "Откройте нужный сайт. В расширении нажмите «Скопировать промпт», отправьте его ИИ-агенту и следуйте шагам подключения NIHILIST Bridge. Опишите агенту, что нужно изменить.",
         ]
     };
     let titles = if lang == "en" {
@@ -990,8 +964,7 @@ fn render_help(lang: &str, signed_in: bool) -> String {
     )
 }
 
-fn render_my(lang: &str, user: &User, cards: &[Card], hosts: &[String]) -> String {
-    let host_options: String = hosts.iter().map(|host| format!(r#"<option value="{}"></option>"#, esc(host))).collect();
+fn render_my(lang: &str, user: &User, cards: &[Card]) -> String {
     let mut list = String::from("<div class=\"grid\">");
     for card in cards {
         list.push_str(&format!(
@@ -1014,34 +987,15 @@ fn render_my(lang: &str, user: &User, cards: &[Card], hosts: &[String]) -> Strin
   <form method="post" action="/{lang}/logout" data-spa><button type="submit" class="pill"><span>{logout}</span></button></form>
 </div>
 <h2>{mine}</h2>
-<p class="lead">{lead}</p>
-<form class="editor" method="post" action="/{lang}/my" data-spa>
-  <label>{name_l}<input name="name" maxlength="80" required></label>
-  <label>{host_l}<input name="host" list="preset-hosts" placeholder="{any_host}" autocomplete="off" spellcheck="false" maxlength="200"></label>
-  <datalist id="preset-hosts">
-    <option value="{any_host}"></option>
-    {host_options}
-  </datalist>
-  <label>{desc_l}<input name="description" maxlength="280"></label>
-  <label class="check"><input type="checkbox" name="public" value="on" checked> {public_l}</label>
-  <button class="pill on" type="submit">{save}</button>
-</form>
-<pre id="prompt-text" hidden>{prompt}</pre>
-<button class="pill" type="button" data-copy="prompt-text">{copy}</button>
+<p class="lead">{bridge}</p>
+<div><a class="pill" href="/{lang}/help" data-spa><span>{help}</span></a></div>
 {list}
 </section>"#,
         logout = t(lang, "logout"),
         mine = t(lang, "my"),
         name = esc(&user.name),
-        lead = t(lang, "lead"),
-        name_l = t(lang, "name"),
-        host_l = t(lang, "host"),
-        desc_l = t(lang, "description"),
-        any_host = t(lang, "any_host"),
-        public_l = t(lang, "public"),
-        save = t(lang, "save"),
-        prompt = esc(&agent_prompt(lang)),
-        copy = t(lang, "copy"),
+        bridge = t(lang, "bridge_creation"),
+        help = t(lang, "help"),
         list = list,
     )
 }
@@ -1129,19 +1083,6 @@ fn blurb(lang: &str, name: &str, description: &str) -> String {
     }
 }
 
-fn agent_prompt(lang: &str) -> String {
-    let url = "https://github.com/super4el2005/nihilist/releases/latest/download/bridge.rs";
-    if lang == "en" {
-        format!(
-            "You connect the NIHILIST bridge and build a preset that fully replaces the open site's frontend.\n1. Download {url}\n2. Build without Cargo: rustc --edition 2021 bridge.rs -C opt-level=3 -o bridge\n3. Run ./bridge --port 3920 and connect it as an MCP stdio server.\n4. If that port is busy, bind a free port on 127.0.0.1, start the bridge there, and tell the person which number to type in the extension before Connect MCP.\n5. Wait until the extension is connected.\n6. Call snapshot. Write CSS that replaces the look. Set replaceStyles true for a full replacement.\n7. Call apply, then save_preset with a name, the open host, and public true."
-        )
-    } else {
-        format!(
-            "Ты подключаешь NIHILIST bridge и делаешь пресет, который полностью заменяет фронтенд открытого сайта.\n1. Скачай {url}\n2. Собери без Cargo: rustc --edition 2021 bridge.rs -C opt-level=3 -o bridge\n3. Запусти ./bridge --port 3920 и подключи его как MCP-сервер по stdio.\n4. Если порт занят, сам займи свободный порт на 127.0.0.1 и напиши человеку, какой номер вписать в расширение перед «Подключить MCP».\n5. Дождись подключения расширения.\n6. Вызови snapshot. Собери CSS, который заменяет внешний вид. Для полной замены поставь replaceStyles true.\n7. Вызови apply, затем save_preset с именем, host открытой вкладки и public true."
-        )
-    }
-}
-
 fn t(lang: &str, key: &str) -> &'static str {
     let en = lang == "en";
     match key {
@@ -1159,18 +1100,11 @@ fn t(lang: &str, key: &str) -> &'static str {
         "all" => if en { "All" } else { "Все" },
         "more" => if en { "All presets" } else { "Все пресеты" },
         "results" => if en { "Results" } else { "Результаты" },
+        "bridge_creation" => if en { "Create new presets with an AI agent through NIHILIST Bridge in the extension." } else { "Новые пресеты создаются через ИИ-агента и NIHILIST Bridge в расширении." },
         "help" => if en { "How to use" } else { "Как пользоваться" },
         "profile" => if en { "Profile" } else { "Профиль" },
-        "lead" => if en { "A preset replaces the frontend of the site you open in the extension." } else { "Пресет заменяет фронтенд сайта, который вы открыли в расширении." },
-        "name" => if en { "Name" } else { "Название" },
-        "host" => if en { "Site host" } else { "Хост сайта" },
         "any_site" => if en { "Works on any website" } else { "Подходит для любого сайта" },
         "show_css" => if en { "View CSS" } else { "Посмотреть CSS" },
-        "any_host" => if en { "Any" } else { "Любой" },
-        "description" => if en { "Description" } else { "Описание" },
-        "public" => if en { "Show in the catalog" } else { "Показать в каталоге" },
-        "save" => if en { "Save" } else { "Сохранить" },
-        "copy" => if en { "Copy prompt" } else { "Скопировать промпт" },
         "delete" => if en { "Delete" } else { "Удалить" },
         "empty" => if en { "No presets yet." } else { "Пресетов пока нет." },
         "missing" => if en { "Preset not found." } else { "Пресет не найден." },
@@ -1299,16 +1233,6 @@ fn list_public(conn: &Connection, host: &str, q: &str, limit: i64) -> rusqlite::
          ORDER BY p.user_id IS NOT NULL, p.id LIMIT ?3",
     )?;
     let rows = stmt.query_map(params![host, like, limit], map_card)?;
-    rows.collect()
-}
-
-fn list_hosts(conn: &Connection, user_id: i64) -> rusqlite::Result<Vec<String>> {
-    let mut stmt = conn.prepare_cached(
-        "SELECT DISTINCT lower(host) FROM presets
-         WHERE host NOT IN ('', '*') AND (is_public = 1 OR user_id = ?1)
-         ORDER BY 1",
-    )?;
-    let rows = stmt.query_map(params![user_id], |row| row.get::<_, String>(0))?;
     rows.collect()
 }
 

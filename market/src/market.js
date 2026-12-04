@@ -179,12 +179,6 @@
       if (row) row.scrollBy({ left: Number(scroll.dataset.scroll) * (row.firstElementChild.offsetWidth + 8) });
       return;
     }
-    const copy = event.target.closest("[data-copy]");
-    if (copy) {
-      const node = document.getElementById(copy.dataset.copy);
-      if (node) navigator.clipboard.writeText(node.textContent || "");
-      return;
-    }
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.defaultPrevented) return;
     if (event.target.closest(".theme-link")) {
       event.preventDefault();

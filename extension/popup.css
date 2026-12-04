@@ -73,15 +73,12 @@ body:has(#tab-market.on) .plab b { font-size: 16px; }
 .item button { background: transparent; font-weight: 750; }
 .item button:first-child { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; text-align: left; overflow-wrap: anywhere; min-width: 0; }
 .item button:first-child::after { content: ""; flex: none; width: 8px; height: 8px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
-.item .more { padding: 0 8px; font-size: 12px; letter-spacing: 1px; }
 .list-empty, .market-empty { color: var(--muted); margin: 6px 10px; }
-#editor { padding: 8px 0; }
-textarea, input[type=number], input[type=text] { width: 100%; border: 1px solid var(--muted); background: var(--panel); padding: 8px; }
-textarea { min-height: 80px; resize: vertical; }
+input[type=number] { width: 100%; border: 1px solid var(--muted); background: var(--panel); padding: 8px; }
 label { display: block; font-size: 12px; margin: 8px 0 4px; }
-#import { width: 100%; background: transparent; padding: 11px 0; color: var(--muted); }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-top: 9px; }
 .utility { padding-top: 12px; border-top: 3px solid var(--accent); }
+.utility h2 { font-size: 15px; margin: 0; }
 .utility button, #code { font-size: 13px; }
 #code { background: transparent; }
 .market-card { margin: 12px 10px 0; transform: skewX(-9deg); background: #101010; color: white; }
