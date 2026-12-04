@@ -1,10 +1,17 @@
 (() => {
   const root = document.documentElement;
-  const error = document.getElementById("navigation-error");
+  const toast = document.getElementById("toast");
+  let toastTimer;
   let navigation = 0;
   let suggestionRequest;
   let suggestionTimer;
   let activeOption = -1;
+
+  function showToast(message) {
+    clearTimeout(toastTimer);
+    toast.textContent = message;
+    toastTimer = setTimeout(() => { toast.textContent = ""; }, 6000);
+  }
 
   function setPreference(name, value) {
     const secure = location.protocol === "https:" ? "; Secure" : "";
@@ -48,7 +55,6 @@
   async function go(url, { push = true, body } = {}) {
     const id = ++navigation;
     closeSuggestions();
-    error.hidden = true;
     try {
       const res = await fetch(url, {
         method: body ? "POST" : "GET",
@@ -68,7 +74,6 @@
         currentTop.replaceWith(top);
         root.lang = top.dataset.lang;
         root.dataset.user = top.dataset.user;
-        error.textContent = top.dataset.error;
         setPreference("lang", root.lang);
       }
       const current = document.getElementById("main");
@@ -86,7 +91,7 @@
       }
       if (push) window.scrollTo(0, 0);
     } catch (e) {
-      if (id === navigation) error.hidden = false;
+      if (id === navigation) showToast(document.querySelector(".top").dataset.error);
     }
   }
 
@@ -190,14 +195,12 @@
     const chromeLink = event.target.closest("[data-chrome-link]");
     if (chromeLink) {
       event.preventDefault();
-      const status = document.getElementById("chrome-link-status");
-      status.textContent = "";
       if (navigator.clipboard) {
         navigator.clipboard.writeText(chromeLink.getAttribute("href")).then(() => {
-          status.textContent = status.dataset.copied;
-        }).catch(() => { status.textContent = status.dataset.fallback; });
+          showToast(chromeLink.dataset.copied);
+        }).catch(() => showToast(chromeLink.dataset.fallback));
       } else {
-        status.textContent = status.dataset.fallback;
+        showToast(chromeLink.dataset.fallback);
       }
       return;
     }

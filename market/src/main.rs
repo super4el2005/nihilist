@@ -855,7 +855,7 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
 <body>
 {top}
 {content}
-<p id="navigation-error" role="alert" hidden>{navigation_error}</p>
+<p id="toast" class="toast" role="status" aria-atomic="true"></p>
 <script>{BOOT}</script>
 </body>
 </html>"#, title = esc(&title))
@@ -939,14 +939,14 @@ fn cover(artwork: Option<&str>) -> String {
 fn render_help(lang: &str) -> String {
     let steps = if lang == "en" {
         [
-            r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Download the extension</a> and unzip it. Open <a href="chrome://extensions" data-chrome-link><code>chrome://extensions</code></a>, turn on Developer mode, then choose Load unpacked and select the folder."#,
+            r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Download the extension</a> and unzip it. Open <a href="chrome://extensions" data-chrome-link data-copied="Address copied. Paste it into the Chrome address bar." data-fallback="Enter chrome://extensions in the Chrome address bar."><code>chrome://extensions</code></a>, turn on Developer mode, then choose Load unpacked and select the folder."#,
             "Sign in from the extension, then open the site you want to customise.",
             "In the extension, open Marketplace and click a preset cover to apply it. Use Save to add it to My presets. Select Original to restore the site.",
             "Open the target site. In the extension, click Copy prompt, send it to your AI agent and follow the steps to connect NIHILIST Bridge. Tell the agent what you want to change.",
         ]
     } else {
         [
-            r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Скачайте расширение</a> и распакуйте архив. На странице <a href="chrome://extensions" data-chrome-link><code>chrome://extensions</code></a> включите режим разработчика, нажмите «Загрузить распакованное расширение» и выберите папку."#,
+            r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Скачайте расширение</a> и распакуйте архив. На странице <a href="chrome://extensions" data-chrome-link data-copied="Адрес скопирован. Вставьте его в адресную строку Chrome." data-fallback="Введите chrome://extensions в адресной строке Chrome."><code>chrome://extensions</code></a> включите режим разработчика, нажмите «Загрузить распакованное расширение» и выберите папку."#,
             "Войдите из расширения, затем откройте сайт, который хотите изменить.",
             "В расширении откройте «Маркетплейс» и нажмите на обложку пресета. Кнопка «Сохранить» добавит его в «Мои пресеты». Чтобы вернуть вид сайта, выберите «Оригинал».",
             "Откройте нужный сайт. В расширении нажмите «Скопировать промпт», отправьте его ИИ-агенту и следуйте шагам подключения NIHILIST Bridge. Опишите агенту, что нужно изменить.",
@@ -962,10 +962,8 @@ fn render_help(lang: &str) -> String {
         format!(r#"<li><div class="guide-step"><span aria-hidden="true">{n:02}</span><h2>{title}</h2></div><p>{body}</p></li>"#)
     }).collect();
     format!(
-        r#"<section class="guide"><h1>{}</h1><ol role="list">{items}</ol><p id="chrome-link-status" role="status" data-copied="{}" data-fallback="{}"></p></section>"#,
+        r#"<section class="guide"><h1>{}</h1><ol role="list">{items}</ol></section>"#,
         t(lang, "help"),
-        if lang == "en" { "Address copied. Paste it into the Chrome address bar." } else { "Адрес скопирован. Вставьте его в адресную строку Chrome." },
-        if lang == "en" { "Enter chrome://extensions in the Chrome address bar." } else { "Введите chrome://extensions в адресной строке Chrome." },
     )
 }
 

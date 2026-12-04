@@ -204,7 +204,6 @@ button { cursor: pointer; }
 }
 .guide-step h2 { font-size: clamp(23px, 2.6vw, 45px); letter-spacing: -.045em; line-height: 1.08; }
 .guide li a { text-decoration: underline; font-weight: 700; overflow-wrap: anywhere; }
-#chrome-link-status:empty { position: absolute; }
 .detail-split { display: grid; min-height: min(57vw, 620px); }
 .detail-split:has(.detail-art) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.31fr); }
 .detail-info {
@@ -266,7 +265,25 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #111; color: #
 .suggestions a + a { border-top: 1px solid var(--card); }
 .suggestions a:is(:hover, [aria-selected=true]) { background: var(--accent); color: var(--accent-fg); }
 .suggestions b { overflow-wrap: anywhere; min-width: 0; }
-#navigation-error { position: fixed; z-index: 4; bottom: 12px; right: 12px; padding: 12px; margin: 0; border: 1px solid; background: var(--bg); }
+.toast {
+  position: fixed;
+  z-index: 20;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  width: max-content;
+  max-width: min(460px, calc(100vw - 32px));
+  margin: 0;
+  padding: 14px 22px 14px 16px;
+  border-left: 5px solid var(--accent);
+  background: var(--fg);
+  color: var(--bg);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 13px), calc(100% - 17px) 100%, 0 100%);
+  font-size: clamp(14px, 1.15vw, 18px);
+  font-weight: 750;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.toast:empty { padding: 0; border: 0; clip-path: inset(50%); }
 
 body:has(#main > .platforms) { display: flex; flex-direction: column; height: 100dvh; }
 #main:has(> .platforms) { flex: 1; min-height: 0; display: flex; flex-direction: column; }

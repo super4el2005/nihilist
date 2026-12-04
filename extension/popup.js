@@ -22,6 +22,7 @@ const I18N = {
     empty: "Пресеты появятся здесь.",
     applied: "Пресет включен на этой вкладке.",
     copied: "Промпт скопирован.",
+    copyError: "Не удалось скопировать промпт.",
     saved: "Пресет сохранен.",
     host: "Сайт",
     previewError: "Выберите обычную вкладку сайта.",
@@ -52,6 +53,7 @@ const I18N = {
     empty: "Presets will show up here.",
     applied: "Preset is on for this tab.",
     copied: "Prompt copied.",
+    copyError: "Could not copy the prompt.",
     saved: "Preset saved.",
     host: "Site",
     previewError: "Select a regular website tab.",
@@ -81,6 +83,7 @@ let activeId = null;
 let marketIndex = 0;
 let listRequest = 0;
 let bridgeUp = false;
+let toastTimer;
 
 const $ = (id) => document.getElementById(id);
 const text = (key) => (I18N[lang] || I18N.ru)[key];
@@ -163,7 +166,12 @@ function paintPlatform() {
   $("current-host").textContent = select.value !== "*" ? select.value : currentHost;
 }
 
-function status(message) { $("status").textContent = message || ""; }
+function status(message) {
+  clearTimeout(toastTimer);
+  const toast = $("status");
+  toast.textContent = message || "";
+  if (message) toastTimer = setTimeout(() => { toast.textContent = ""; }, 6000);
+}
 
 async function api(path, options) {
   const res = await fetch(SITE + path, Object.assign({ credentials: "include", headers: { "x-nihilist": "1" } }, options || {}));
@@ -349,8 +357,12 @@ $("market-save").onclick = async () => {
 };
 $("prompt").onclick = async () => {
   const port = Number($("port").value) || 3920;
-  await navigator.clipboard.writeText(promptText(port));
-  status(text("copied"));
+  try {
+    await navigator.clipboard.writeText(promptText(port));
+    status(text("copied"));
+  } catch {
+    status(text("copyError"));
+  }
 };
 $("mcp").onclick = async () => {
   const port = Number($("port").value) || 3920;
