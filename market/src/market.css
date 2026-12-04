@@ -36,6 +36,8 @@ button { cursor: pointer; }
 .search input { width: 100%; min-width: 0; height: 32px; border: 0; border-bottom: 1.5px solid var(--fg); background: transparent; }
 .icon { border: 0; background: transparent; display: grid; place-items: center; padding: 3px; }
 .icon svg { width: clamp(18px, 2vw, 35px); height: auto; }
+.theme-sun, [data-theme=dark] .theme-moon { display: none; }
+[data-theme=dark] .theme-sun { display: block; }
 .lang { font-size: clamp(16px, 1.45vw, 23px); font-weight: 800; }
 .who { font-size: 12px; font-weight: 700; }
 .platforms {
