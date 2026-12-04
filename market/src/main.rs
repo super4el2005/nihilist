@@ -427,7 +427,7 @@ async fn help_page(State(app): State<App>, Path(lang): Path<String>, headers: He
         return redirect("/ru");
     };
     let user = session_user(&app, &headers);
-    let main = render_help(lang, user.is_some());
+    let main = render_help(lang);
     finish_private(&app, lang, &theme_of(&headers), user.as_ref(), &main, is_fragment(&headers), Page::Help)
 }
 
@@ -804,7 +804,7 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
             t(lang, "profile"),
         )
     } else {
-        String::new()
+        format!(r#"<a class="pill on" href="/{lang}/login"><span>{}</span></a>"#, t(lang, "login"))
     };
     let next_theme = if theme == "dark" { "light" } else { "dark" };
     let user_flag = if user.is_some() { "1" } else { "0" };
@@ -936,12 +936,7 @@ fn cover(artwork: Option<&str>) -> String {
     artwork.map_or_else(String::new, |url| format!(r#"<img src="{}" alt="" decoding="async">"#, esc(url)))
 }
 
-fn render_help(lang: &str, signed_in: bool) -> String {
-    let sign_in = if signed_in {
-        String::new()
-    } else {
-        format!(r#"<a class="pill" href="/{lang}/login"><span>{}</span></a>"#, t(lang, "login"))
-    };
+fn render_help(lang: &str) -> String {
     let steps = if lang == "en" {
         [
             r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Download the extension</a> and unzip it. Open <a href="chrome://extensions" data-chrome-link><code>chrome://extensions</code></a>, turn on Developer mode, then choose Load unpacked and select the folder."#,
@@ -967,7 +962,7 @@ fn render_help(lang: &str, signed_in: bool) -> String {
         format!(r#"<li><div class="guide-step"><span aria-hidden="true">{n:02}</span><h2>{title}</h2></div><p>{body}</p></li>"#)
     }).collect();
     format!(
-        r#"<section class="guide"><h1>{}</h1><ol role="list">{items}</ol><p id="chrome-link-status" role="status" data-copied="{}" data-fallback="{}"></p>{sign_in}</section>"#,
+        r#"<section class="guide"><h1>{}</h1><ol role="list">{items}</ol><p id="chrome-link-status" role="status" data-copied="{}" data-fallback="{}"></p></section>"#,
         t(lang, "help"),
         if lang == "en" { "Address copied. Paste it into the Chrome address bar." } else { "Адрес скопирован. Вставьте его в адресную строку Chrome." },
         if lang == "en" { "Enter chrome://extensions in the Chrome address bar." } else { "Введите chrome://extensions в адресной строке Chrome." },

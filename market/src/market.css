@@ -205,7 +205,6 @@ button { cursor: pointer; }
 .guide-step h2 { font-size: clamp(23px, 2.6vw, 45px); letter-spacing: -.045em; line-height: 1.08; }
 .guide li a { text-decoration: underline; font-weight: 700; overflow-wrap: anywhere; }
 #chrome-link-status:empty { position: absolute; }
-.guide > .pill { margin: 0 14px; }
 .detail-split { display: grid; min-height: min(57vw, 620px); }
 .detail-split:has(.detail-art) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.31fr); }
 .detail-info {
