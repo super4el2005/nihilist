@@ -16,6 +16,7 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use cookie::{Cookie, SameSite};
+use rusqlite::functions::FunctionFlags;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -250,6 +251,7 @@ async fn main() {
         .route("/art/{file}", get(artwork))
         .route("/auth/callback", get(callback))
         .route("/api/me", get(api_me))
+        .route("/api/suggestions", get(suggestions))
         .route("/api/presets", get(api_list).post(api_create))
         .route("/api/presets/{id}", get(api_one).put(api_update).delete(api_delete))
         .route("/{lang}", get(catalog))
@@ -258,7 +260,6 @@ async fn main() {
         .route("/{lang}/login", get(login))
         .route("/{lang}/theme", get(theme_set))
         .route("/{lang}/logout", post(logout))
-        .route("/{lang}/app/cabinet.js", get(cabinet))
         .layer(DefaultBodyLimit::max(MAX_PAYLOAD))
         .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(8)))
         .layer(middleware::from_fn(cors))
@@ -333,20 +334,23 @@ async fn catalog(State(app): State<App>, Path(lang): Path<String>, Query(q): Que
     };
     let user = session_user(&app, &headers);
     let fragment = is_fragment(&headers);
-    let platform = if q.platform.is_empty() { "music.yandex.ru" } else { q.platform.as_str() };
-    let search = q.q.chars().take(80).collect::<String>();
+    let platform = if q.platform.is_empty() { "*" } else { q.platform.as_str() };
+    let search = clip(q.q.trim(), 80);
     let key = format!("cat|{lang}|{}|{platform}|{search}|{fragment}", theme_of(&headers));
-    if user.is_none() || fragment {
+    if user.is_none() {
         if let Some(res) = cached(&app, &key, &headers, lang) {
             return res;
         }
     }
-    let cards = match app.db(|conn| list_public(conn, if q.platform.is_empty() { "*" } else { platform }, &search)) {
+    let cards = match app.db(|conn| list_public(conn, platform, &search, 200)) {
         Ok(cards) => cards,
         Err(err) => return server_err(err),
     };
     let main = render_catalog(lang, &search, platform, &cards);
-    finish_public(&app, &key, lang, &theme_of(&headers), user.as_ref(), &main, fragment, &headers)
+    if user.is_some() {
+        return finish_private(&app, lang, &theme_of(&headers), user.as_ref(), &main, fragment);
+    }
+    finish_public(&app, &key, lang, &theme_of(&headers), &main, fragment, &headers)
 }
 
 async fn my_page(State(app): State<App>, Path(lang): Path<String>, headers: HeaderMap) -> Response {
@@ -416,7 +420,7 @@ async fn preset_page(State(app): State<App>, Path((lang, id)): Path<(String, i64
         if let Some(res) = cached(&app, &key, &headers, lang) {
             return res;
         }
-        return finish_public(&app, &key, lang, &theme_of(&headers), None, &main, fragment, &headers);
+        return finish_public(&app, &key, lang, &theme_of(&headers), &main, fragment, &headers);
     }
     finish_private(&app, lang, &theme_of(&headers), user.as_ref(), &main, fragment)
 }
@@ -552,21 +556,18 @@ async fn logout(State(app): State<App>, Path(lang): Path<String>, headers: Heade
     res
 }
 
-async fn cabinet(State(app): State<App>, Path(lang): Path<String>, headers: HeaderMap) -> Response {
-    let Some(lang) = norm_lang(&lang) else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    if session_user(&app, &headers).is_none() {
-        return StatusCode::UNAUTHORIZED.into_response();
+async fn suggestions(State(app): State<App>, Query(q): Query<CatalogQuery>) -> Response {
+    let search = clip(q.q.trim(), 80);
+    if search.is_empty() {
+        return Json(json!({ "presets": [] })).into_response();
     }
-    let mut res = (
-        [(header::CONTENT_TYPE, "application/javascript; charset=utf-8")],
-        CABINET.replace("LANG", lang),
-    )
-        .into_response();
-    res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
-    let _ = app;
-    res
+    let platform = if q.platform.is_empty() { "*" } else { &q.platform };
+    match app.db(|conn| list_public(conn, platform, &search, 8)) {
+        Ok(cards) => Json(json!({ "presets": cards.iter().map(|card| {
+            json!({ "id": card.id, "name": card.name, "host": card.host })
+        }).collect::<Vec<_>>() })).into_response(),
+        Err(err) => server_err(err),
+    }
 }
 
 async fn api_me(State(app): State<App>, headers: HeaderMap) -> Response {
@@ -593,7 +594,7 @@ async fn api_list(State(app): State<App>, Query(q): Query<ListQuery>, headers: H
     } else {
         "*".to_string()
     };
-    match app.db(|conn| list_public(conn, &host, "")) {
+    match app.db(|conn| list_public(conn, &host, "", 200)) {
         Ok(cards) => Json(json!({ "presets": cards.iter().map(card_json).collect::<Vec<_>>() })).into_response(),
         Err(err) => server_err(err),
     }
@@ -656,29 +657,27 @@ async fn api_delete(State(app): State<App>, Path(id): Path<i64>, headers: Header
     }
 }
 
-fn finish_public(app: &App, key: &str, lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: bool, headers: &HeaderMap) -> Response {
-    let body = document(lang, theme, user, main, fragment);
+fn finish_public(app: &App, key: &str, lang: &str, theme: &str, main: &str, fragment: bool, headers: &HeaderMap) -> Response {
+    let body = document(lang, theme, None, main, fragment);
     let gen = app.inner.generation.load(Ordering::Relaxed);
-    let etag = format!("\"{gen:x}-{:x}\"", fnv(key));
+    let etag = format!("\"{gen:x}-{:x}\"", fnv(&body));
     if headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()) == Some(etag.as_str()) {
         let mut res = StatusCode::NOT_MODIFIED.into_response();
         res.headers_mut().insert(header::ETAG, HeaderValue::from_str(&etag).unwrap_or(HeaderValue::from_static("\"0\"")));
         res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+        res.headers_mut().insert(header::VARY, HeaderValue::from_static("Cookie, X-Nihilist"));
         return res;
     }
-    let store = user.is_none() || fragment;
-    if store {
-        if let Ok(mut cache) = app.inner.cache.lock() {
-            if let Some(pos) = cache.iter().position(|item| item.key == key) {
-                cache.remove(pos);
-            }
-            cache.push_back(Cached { key: key.to_string(), etag: etag.clone(), body: body.clone() });
-            while cache.len() > PAGE_CACHE {
-                cache.pop_front();
-            }
+    if let Ok(mut cache) = app.inner.cache.lock() {
+        if let Some(pos) = cache.iter().position(|item| item.key == key) {
+            cache.remove(pos);
+        }
+        cache.push_back(Cached { key: key.to_string(), etag: etag.clone(), body: body.clone() });
+        while cache.len() > PAGE_CACHE {
+            cache.pop_front();
         }
     }
-    html_response(lang, &body, Some(&etag), store)
+    html_response(lang, &body, Some(&etag), true)
 }
 
 fn finish_private(app: &App, lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: bool) -> Response {
@@ -693,6 +692,7 @@ fn cached(app: &App, key: &str, headers: &HeaderMap, lang: &str) -> Option<Respo
         let mut res = StatusCode::NOT_MODIFIED.into_response();
         res.headers_mut().insert(header::ETAG, HeaderValue::from_str(&item.etag).ok()?);
         res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+        res.headers_mut().insert(header::VARY, HeaderValue::from_static("Cookie, X-Nihilist"));
         return Some(res);
     }
     Some(html_response(lang, &item.body, Some(&item.etag), true))
@@ -703,6 +703,7 @@ fn html_response(lang: &str, body: &str, etag: Option<&str>, public: bool) -> Re
     let headers = res.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(header::VARY, HeaderValue::from_static("Cookie, X-Nihilist"));
     headers.insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static(if public { "no-cache" } else { "private, no-store" }),
@@ -727,13 +728,10 @@ fn bump(app: &App) {
 
 fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: bool) -> String {
     let title = format!("NIHILIST — {}", t(lang, "catalog"));
-    if fragment {
-        return format!("<main id=\"main\" data-title=\"{}\">{main}</main>", esc(&title));
-    }
     let other = if lang == "en" { "ru" } else { "en" };
     let account = if let Some(user) = user {
         format!(
-            "<span class=\"who\">{}</span><form method=\"post\" action=\"/{lang}/logout\"><button class=\"pill\" type=\"submit\">{}</button></form>",
+            "<span class=\"who\">{}</span><form method=\"post\" action=\"/{lang}/logout\" data-spa><button class=\"pill\" type=\"submit\">{}</button></form>",
             esc(&user.name),
             t(lang, "logout")
         )
@@ -741,65 +739,58 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
         format!("<a class=\"pill on\" href=\"/{lang}/login\"><span>{}</span></a>", t(lang, "login"))
     };
     let next_theme = if theme == "dark" { "light" } else { "dark" };
-    let mine = {
-        format!("<a class=\"pill\" href=\"/{lang}/my\" data-spa><span>{}</span></a>", t(lang, "my"))
-    };
-    format!(
-        r#"<!doctype html>
+    let user_flag = if user.is_some() { "1" } else { "0" };
+    let navigation_error = t(lang, "navigation_error");
+    let top = format!(
+        r#"<header class="top" data-lang="{lang}" data-user="{user_flag}" data-error="{navigation_error}">
+  <a class="brand" href="/{lang}" data-spa>{logo}</a>
+  <span class="div">/</span>
+  <nav class="links">
+    <a class="pill catalog-link" href="/{lang}" data-spa><span>{catalog}</span></a>
+    <a class="pill" href="/{lang}/my" data-spa><span>{mine}</span></a>
+  </nav>
+  <form class="search" data-spa action="/{lang}" method="get">
+    <input type="text" name="q" maxlength="80" placeholder="{search}" aria-label="{search}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions">
+    <div id="suggestions" class="suggestions" role="listbox" aria-label="{search}" hidden></div>
+  </form>
+  <a class="icon theme-link" href="/{lang}/theme?theme={next_theme}&amp;back=/{lang}" aria-label="{theme_label}">{moon}</a>
+  <span class="div">/</span>
+  <a class="lang" href="/{other}" data-spa hreflang="{other}">{other_label}</a>
+  {account}
+</header>"#,
+        logo = LOGO,
+        catalog = t(lang, "catalog"),
+        mine = t(lang, "my"),
+        search = t(lang, "search"),
+        theme_label = t(lang, "theme"),
+        moon = MOON,
+        other_label = other.to_uppercase(),
+    );
+    let content = format!(r#"<main id="main" data-title="{}">{main}</main>"#, esc(&title));
+    if fragment {
+        return format!("{top}{content}");
+    }
+    format!(r#"<!doctype html>
 <html lang="{lang}" data-theme="{theme}" data-user="{user_flag}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
-<link rel="stylesheet" href="https://fonts.bunny.net/css?family=manrope:600,700,800">
-<style>{css}</style>
+<style>{CSS}</style>
 </head>
 <body>
-<header class="top">
-  <a class="brand" href="/{lang}" data-spa>{logo}</a>
-  <span class="div">/</span>
-  <nav class="links">
-    <a class="pill catalog-link" href="/{lang}" data-spa><span>{catalog}</span></a>
-    {mine}
-  </nav>
-  <form class="search" data-spa action="/{lang}" method="get">
-    <input type="search" name="q" maxlength="80" aria-label="{search}">
-    <button type="submit" aria-label="{search}">{search_ico}</button>
-  </form>
-  <a class="icon theme-link" href="/{lang}/theme?theme={next_theme}&amp;back=/{lang}" aria-label="{theme_label}">{moon}</a>
-  <span class="div">/</span>
-  <a class="lang" href="/{other}">{other_label}</a>
-  {account}
-</header>
-<main id="main" data-title="{title_esc}">{main}</main>
-<script>{boot}</script>
+{top}
+{content}
+<p id="navigation-error" role="alert" hidden>{navigation_error}</p>
+<script>{BOOT}</script>
 </body>
-</html>"#,
-        lang = lang,
-        theme = theme,
-        user_flag = if user.is_some() { "1" } else { "0" },
-        title = esc(&title),
-        title_esc = esc(&title),
-        css = CSS,
-        logo = LOGO,
-        catalog = t(lang, "catalog"),
-        mine = mine,
-        search = t(lang, "search"),
-        search_ico = SEARCH,
-        next_theme = next_theme,
-        theme_label = t(lang, "theme"),
-        moon = MOON,
-        other = other,
-        other_label = other.to_uppercase(),
-        account = account,
-        main = main,
-        boot = BOOT,
-    )
+</html>"#, title = esc(&title))
 }
 
 fn render_catalog(lang: &str, q: &str, platform: &str, cards: &[Card]) -> String {
     let mut platforms = String::new();
     for (id, label, icon) in [
+        ("*", t(lang, "all"), ""),
         ("music.yandex.ru", "Я.Музыка", ICO_MUSIC),
         ("vk.com", "VK", ICO_VK),
         ("open.spotify.com", "Spotify", ICO_SPOTIFY),
@@ -807,14 +798,14 @@ fn render_catalog(lang: &str, q: &str, platform: &str, cards: &[Card]) -> String
         ("www.youtube.com", "YouTube", ICO_YOUTUBE),
     ] {
         let on = if platform == id { " on" } else { "" };
+        let mut query = Vec::new();
+        if id != "*" { query.push(format!("platform={id}")); }
+        if !q.is_empty() { query.push(format!("q={}", qenc(q))); }
+        let href = if query.is_empty() { format!("/{lang}") } else { format!("/{lang}?{}", query.join("&amp;")) };
+        let current = if platform == id { " aria-current=\"true\"" } else { "" };
+        let icon = if icon.is_empty() { String::new() } else { format!("<i>{icon}</i>") };
         platforms.push_str(&format!(
-            "<a class=\"plat{on}\" href=\"/{lang}?platform={id}{search}\" data-spa><i>{icon}</i><b>{label}</b></a>",
-            on = on,
-            lang = lang,
-            id = id,
-            icon = icon,
-            label = label,
-            search = if q.is_empty() { String::new() } else { format!("&amp;q={}", qenc(q)) },
+            r#"<a class="plat{on}" href="{href}" data-spa{current}>{icon}<b>{label}</b></a>"#
         ));
     }
     let open = t(lang, "open");
@@ -870,7 +861,7 @@ fn render_my(lang: &str, user: &User, cards: &[Card]) -> String {
     let mut list = String::from("<div class=\"grid\">");
     for card in cards {
         list.push_str(&format!(
-            "<article class=\"cell\"><b>{}</b><small>{}</small><form method=\"post\" action=\"/{lang}/my\"><input type=\"hidden\" name=\"delete_id\" value=\"{id}\"><button class=\"pill\" type=\"submit\">{del}</button></form></article>",
+            "<article class=\"cell\"><b>{}</b><small>{}</small><form method=\"post\" action=\"/{lang}/my\" data-spa><input type=\"hidden\" name=\"delete_id\" value=\"{id}\"><button class=\"pill\" type=\"submit\">{del}</button></form></article>",
             esc(&card.name),
             esc(&card.host),
             lang = lang,
@@ -886,7 +877,7 @@ fn render_my(lang: &str, user: &User, cards: &[Card]) -> String {
         r#"<section class="cabinet">
 <h1>{hello}, {name}</h1>
 <p class="lead">{lead}</p>
-<form class="editor" method="post" action="/{lang}/my" data-cab>
+<form class="editor" method="post" action="/{lang}/my" data-spa>
   <label>{name_l}<input name="name" maxlength="80" required></label>
   <label>{host_l}<input name="host" value="*" maxlength="200"></label>
   <label>{desc_l}<input name="description" maxlength="280"></label>
@@ -985,7 +976,8 @@ fn t(lang: &str, key: &str) -> &'static str {
         "my" => if en { "My presets" } else { "Мои пресеты" },
         "login" => if en { "Sign in" } else { "Войти" },
         "logout" => if en { "Sign out" } else { "Выйти" },
-        "search" => if en { "Search" } else { "Поиск" },
+        "search" => if en { "Search presets" } else { "Поиск пресетов" },
+        "navigation_error" => if en { "Could not load the page. Try again." } else { "Не удалось загрузить страницу. Попробуйте ещё раз." },
         "theme" => if en { "Theme" } else { "Тема" },
         "open" => if en { "Open" } else { "Открыть" },
         "all" => if en { "All" } else { "Все" },
@@ -1015,6 +1007,9 @@ fn open_db(path: &str) -> Result<Connection, String> {
         }
     }
     let conn = Connection::open(path).map_err(|e| e.to_string())?;
+    conn.create_scalar_function("unicode_lower", 1, FunctionFlags::SQLITE_DETERMINISTIC | FunctionFlags::SQLITE_UTF8, |ctx| {
+        Ok(ctx.get::<String>(0)?.to_lowercase())
+    }).map_err(|e| e.to_string())?;
     conn.busy_timeout(Duration::from_millis(2000)).map_err(|e| e.to_string())?;
     conn.pragma_update(None, "journal_mode", "WAL").map_err(|e| e.to_string())?;
     conn.pragma_update(None, "synchronous", "NORMAL").map_err(|e| e.to_string())?;
@@ -1113,18 +1108,18 @@ async fn artwork(Path(file): Path<String>) -> Response {
     ([(header::CONTENT_TYPE, "image/webp"), (header::CACHE_CONTROL, "public, max-age=86400")], bytes).into_response()
 }
 
-fn list_public(conn: &Connection, host: &str, q: &str) -> rusqlite::Result<Vec<Card>> {
-    let like = if q.is_empty() { String::new() } else { like_contains(q) };
+fn list_public(conn: &Connection, host: &str, q: &str, limit: i64) -> rusqlite::Result<Vec<Card>> {
+    let like = if q.is_empty() { String::new() } else { like_contains(&q.to_lowercase()) };
     let mut stmt = conn.prepare_cached(
         "SELECT p.id, p.host, p.name, p.description, p.is_public, COALESCE(u.name, ''),
                 json_extract(p.payload, '$.artwork')
          FROM presets p LEFT JOIN users u ON u.id = p.user_id
          WHERE p.is_public = 1
            AND (?1 = '*' OR p.host = ?1 OR p.host = '*')
-           AND (?2 = '' OR p.name LIKE ?2 ESCAPE '\\' OR p.description LIKE ?2 ESCAPE '\\')
-         ORDER BY p.user_id IS NOT NULL, p.id LIMIT 200",
+           AND (?2 = '' OR unicode_lower(p.name) LIKE ?2 ESCAPE '\\' OR unicode_lower(p.description) LIKE ?2 ESCAPE '\\')
+         ORDER BY p.user_id IS NOT NULL, p.id LIMIT ?3",
     )?;
-    let rows = stmt.query_map(params![host, like], map_card)?;
+    let rows = stmt.query_map(params![host, like, limit], map_card)?;
     rows.collect()
 }
 
@@ -1486,7 +1481,6 @@ fn fnv(value: &str) -> u64 {
 
 const LOGO: &str = r#"<span class="lockup"><svg class="mark" viewBox="200 100 590 320" aria-hidden="true"><g fill="currentColor"><path d="M225 404 413 134Q416 130 423 130H533L344 400Q342 404 338 404Z"/><path d="M460 392 494 343V228L533 174V286L656 111Q659 107 666 107H776L580 388Q577 392 571 392Z"/></g></svg><svg class="word" viewBox="92 445 790 95" role="img" aria-label="NIHILIST"><g fill="currentColor"><path d="M102 530 149 451H182L210 493 235 451H270L223 530H191L163 486 137 530Z"/><path d="M239 530 286 451H320L274 530Z"/><path d="M290 530 337 451H371L354 480H392L409 451H444L398 530H363L380 501H342L325 530Z"/><path d="M414 530 460 451H495L449 530Z"/><path d="M511 451H546L512 508H561L548 530H482Q466 530 472 516Z"/><path d="M561 530 608 451H642L596 530Z"/><path d="M755 451 743 472H687Q680 472 678 475L676 478Q674 481 680 481H713Q740 481 733 500L725 514Q715 530 693 530H613L625 509H686Q692 509 694 505L695 503Q697 500 691 500H658Q630 500 641 480L649 467Q659 451 685 451Z"/><path d="M768 451H868L855 473H824L790 530H756L789 473H755Z"/></g></svg></span>"#;
 const MOON: &str = r#"<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M14.5 2.5a9 9 0 1 0 7 14.2A8 8 0 0 1 14.5 2.5z"/></svg>"#;
-const SEARCH: &str = r#"<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16.5 21 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>"#;
 const ICO_MUSIC: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 1h2v6.1l4.3-4.3 1.4 1.4L14.4 8.5H21v2h-6.6l4.3 4.3-1.4 1.4L13 11.8V19h-2v-7.2l-4.3 4.3-1.4-1.4 4.3-4.3H3v-2h6.6L5.3 4.2l1.4-1.4L11 7.1z"/></svg>"#;
 const ICO_VK: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 7h2.2c.2 2.4 1.2 3.8 2.2 4.4V7H11v7.2c1.6-.2 2.8-1.7 3.3-3.3l.8-3.9H17l-.7 3.4c-.6 2.6-2.2 4.6-4.3 5.2 2 .6 3.6 2.2 4.2 4.6h-2.4c-.5-1.6-1.7-2.8-3.4-3V20H8.4v-3.2C6.2 16.2 4.4 14 4 7z"/></svg>"#;
 const ICO_SPOTIFY: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm4.1 13.1a.6.6 0 0 1-.8.2c-2.3-1.4-5.1-1.7-8.5-.9a.6.6 0 1 1-.3-1.2c3.7-.8 6.9-.5 9.4 1.1.3.2.4.5.2.8zm1.2-2.6a.7.7 0 0 1-1 .2c-2.6-1.6-6.6-2.1-9.7-1.1a.7.7 0 0 1-.4-1.4c3.5-1.1 8-.6 11 1.3.3.2.4.6.1 1zm.1-2.7C14.4 9 9.5 8.8 7 9.6a.8.8 0 1 1-.5-1.6c2.9-.9 8.3-.7 11.6 1.2a.8.8 0 0 1-.7 1.4z"/></svg>"#;
@@ -1495,108 +1489,4 @@ const ICO_YOUTUBE: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" ari
 
 const CSS: &str = include_str!("market.css");
 
-const BOOT: &str = r#"
-(() => {
-  let navigation = 0;
-  const go = async (url, push = true) => {
-    const id = ++navigation;
-    const res = await fetch(url.pathname + url.search, { headers: { "x-nihilist": "fragment" }, credentials: "same-origin" }).catch(() => null);
-    if (id !== navigation) return;
-    if (!res?.ok) { location.href = url.pathname + url.search; return; }
-    const html = await res.text();
-    if (id !== navigation) return;
-    const doc = new DOMParser().parseFromString(html, "text/html");
-    const next = doc.getElementById("main");
-    const cur = document.getElementById("main");
-    if (!next || !cur) { location.href = url.pathname + url.search; return; }
-    cur.replaceWith(next);
-    if (push) history.pushState({}, "", url.pathname + url.search);
-    syncHeader();
-    if (next.dataset.title) document.title = next.dataset.title;
-    cabinet();
-  };
-  document.addEventListener("click", (event) => {
-    const scroll = event.target.closest("[data-scroll]");
-    if (scroll) {
-      const row = document.getElementById("strip");
-      if (row) row.scrollBy({ left: Number(scroll.dataset.scroll) * (row.firstElementChild.offsetWidth + 8), behavior: "smooth" });
-      return;
-    }
-    const copy = event.target.closest("[data-copy]");
-    if (copy) {
-      const node = document.getElementById(copy.dataset.copy);
-      if (node) navigator.clipboard.writeText(node.textContent || "");
-      return;
-    }
-    const link = event.target.closest("a[data-spa]");
-    if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const url = new URL(link.href);
-    if (url.origin !== location.origin) return;
-    event.preventDefault();
-    go(url);
-  });
-  document.addEventListener("submit", (event) => {
-    const form = event.target;
-    if (!form.matches || !form.matches("form[data-spa]")) return;
-    event.preventDefault();
-    const url = new URL(form.action, location.origin);
-    const platform = new URL(location.href).searchParams.get("platform");
-    if (platform) url.searchParams.set("platform", platform);
-    new FormData(form).forEach((value, key) => url.searchParams.set(key, value));
-    go(url);
-  });
-  addEventListener("popstate", () => go(new URL(location.href), false));
-  function syncHeader() {
-    const url = new URL(location.href);
-    document.querySelectorAll(".links a").forEach((link) => {
-      const current = new URL(link.href).pathname === url.pathname;
-      link.classList.toggle("on", current);
-      if (current) link.setAttribute("aria-current", "page");
-      else link.removeAttribute("aria-current");
-    });
-    document.querySelector(".search input").value = url.searchParams.get("q") || "";
-    const themeLink = document.querySelector(".theme-link");
-    const themeUrl = new URL(themeLink.href);
-    themeUrl.searchParams.set("back", url.pathname + url.search);
-    themeLink.href = themeUrl;
-  }
-  syncHeader();
-  function cabinet() {
-    const root = document.documentElement;
-    if (root.dataset.user !== "1" || !location.pathname.endsWith("/my") || document.getElementById("cabinet-js")) return;
-    const script = document.createElement("script");
-    script.id = "cabinet-js";
-    script.src = "/" + root.lang + "/app/cabinet.js";
-    document.body.appendChild(script);
-  }
-  cabinet();
-})();
-"#;
-
-const CABINET: &str = r#"
-document.addEventListener("submit", async (event) => {
-  const form = event.target;
-  if (!form.matches || !form.matches("form[data-cab]")) return;
-  event.preventDefault();
-  const data = Object.fromEntries(new FormData(form));
-  const res = await fetch("/api/presets", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { "content-type": "application/json", "x-nihilist": "1" },
-    body: JSON.stringify({
-      name: data.name || "",
-      host: data.host || "*",
-      description: data.description || "",
-      css: data.css || "",
-      replaceStyles: data.replace === "on",
-      public: data.public === "on"
-    })
-  });
-  if (!res.ok) return;
-  const html = await fetch(location.pathname, { headers: { "x-nihilist": "fragment" }, credentials: "same-origin" }).then((r) => r.text());
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  const next = doc.getElementById("main");
-  const cur = document.getElementById("main");
-  if (next && cur) cur.replaceWith(next);
-});
-"#;
+const BOOT: &str = include_str!("market.js");
