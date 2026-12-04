@@ -171,13 +171,9 @@ struct MyForm {
     #[serde(default)]
     host: String,
     #[serde(default)]
-    css: String,
-    #[serde(default)]
     description: String,
     #[serde(default)]
     public: String,
-    #[serde(default)]
-    replace: String,
     #[serde(default)]
     delete_id: String,
 }
@@ -370,8 +366,8 @@ async fn my_page(State(app): State<App>, Path(lang): Path<String>, headers: Head
     let user = session_user(&app, &headers);
     let fragment = is_fragment(&headers);
     let main = if let Some(user) = user.as_ref() {
-        match app.db(|conn| list_mine(conn, user.id)) {
-            Ok(cards) => render_my(lang, user, &cards),
+        match app.db(|conn| Ok::<_, rusqlite::Error>((list_mine(conn, user.id)?, list_hosts(conn, user.id)?))) {
+            Ok((cards, hosts)) => render_my(lang, user, &cards, &hosts),
             Err(err) => return server_err(err),
         }
     } else {
@@ -393,14 +389,16 @@ async fn my_post(State(app): State<App>, Path(lang): Path<String>, headers: Head
     let result = if let Ok(id) = form.delete_id.parse::<i64>() {
         app.db(|conn| delete_owned(conn, user.id, id))
     } else {
+        let host = form.host.trim();
+        let host = if host.is_empty() || host == t(lang, "any_host") { "*" } else { host };
         let input = PresetIn {
             name: form.name,
-            host: if form.host.is_empty() { "*".to_string() } else { form.host },
+            host: host.to_ascii_lowercase(),
             description: form.description,
             public: form.public == "on",
-            css: form.css,
+            css: String::new(),
             js: String::new(),
-            replace_styles: form.replace == "on",
+            replace_styles: false,
             replacements: Vec::new(),
         };
         app.db(|conn| insert_preset(conn, &app.inner.db_path, Some(user.id), &input).map(|_| ()))
@@ -898,7 +896,8 @@ fn render_help(lang: &str, signed_in: bool) -> String {
     )
 }
 
-fn render_my(lang: &str, user: &User, cards: &[Card]) -> String {
+fn render_my(lang: &str, user: &User, cards: &[Card], hosts: &[String]) -> String {
+    let host_options: String = hosts.iter().map(|host| format!(r#"<option value="{}"></option>"#, esc(host))).collect();
     let mut list = String::from("<div class=\"grid\">");
     for card in cards {
         list.push_str(&format!(
@@ -924,10 +923,12 @@ fn render_my(lang: &str, user: &User, cards: &[Card]) -> String {
 <p class="lead">{lead}</p>
 <form class="editor" method="post" action="/{lang}/my" data-spa>
   <label>{name_l}<input name="name" maxlength="80" required></label>
-  <label>{host_l}<input name="host" value="*" maxlength="200"></label>
+  <label>{host_l}<input name="host" list="preset-hosts" placeholder="{any_host}" autocomplete="off" spellcheck="false" maxlength="200"></label>
+  <datalist id="preset-hosts">
+    <option value="{any_host}"></option>
+    {host_options}
+  </datalist>
   <label>{desc_l}<input name="description" maxlength="280"></label>
-  <label>CSS<textarea name="css"></textarea></label>
-  <label class="check"><input type="checkbox" name="replace" value="on" checked> {replace}</label>
   <label class="check"><input type="checkbox" name="public" value="on" checked> {public_l}</label>
   <button class="pill on" type="submit">{save}</button>
 </form>
@@ -942,7 +943,7 @@ fn render_my(lang: &str, user: &User, cards: &[Card]) -> String {
         name_l = t(lang, "name"),
         host_l = t(lang, "host"),
         desc_l = t(lang, "description"),
-        replace = t(lang, "replace"),
+        any_host = t(lang, "any_host"),
         public_l = t(lang, "public"),
         save = t(lang, "save"),
         prompt = esc(&agent_prompt(lang)),
@@ -1035,9 +1036,9 @@ fn t(lang: &str, key: &str) -> &'static str {
         "profile" => if en { "Profile" } else { "Профиль" },
         "lead" => if en { "A preset replaces the frontend of the site you open in the extension." } else { "Пресет заменяет фронтенд сайта, который вы открыли в расширении." },
         "name" => if en { "Name" } else { "Название" },
-        "host" => if en { "Site host, or *" } else { "Хост сайта или *" },
+        "host" => if en { "Site host" } else { "Хост сайта" },
+        "any_host" => if en { "Any" } else { "Любой" },
         "description" => if en { "Description" } else { "Описание" },
-        "replace" => if en { "Replace the site CSS" } else { "Заменить CSS сайта" },
         "public" => if en { "Show in the catalog" } else { "Показать в каталоге" },
         "save" => if en { "Save" } else { "Сохранить" },
         "copy" => if en { "Copy prompt" } else { "Скопировать промпт" },
@@ -1169,6 +1170,16 @@ fn list_public(conn: &Connection, host: &str, q: &str, limit: i64) -> rusqlite::
          ORDER BY p.user_id IS NOT NULL, p.id LIMIT ?3",
     )?;
     let rows = stmt.query_map(params![host, like, limit], map_card)?;
+    rows.collect()
+}
+
+fn list_hosts(conn: &Connection, user_id: i64) -> rusqlite::Result<Vec<String>> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT DISTINCT lower(host) FROM presets
+         WHERE host NOT IN ('', '*') AND (is_public = 1 OR user_id = ?1)
+         ORDER BY 1",
+    )?;
+    let rows = stmt.query_map(params![user_id], |row| row.get::<_, String>(0))?;
     rows.collect()
 }
 
