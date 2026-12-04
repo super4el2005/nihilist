@@ -70,6 +70,10 @@
       const top = doc.querySelector(".top");
       if (!next || !top) throw new Error("Missing page fragment");
       const currentTop = document.querySelector(".top");
+      if (top.dataset.lang !== root.lang) {
+        const footer = doc.getElementById("market-footer");
+        if (footer) document.getElementById("market-footer").replaceWith(footer);
+      }
       if (top.dataset.lang !== root.lang || top.dataset.user !== root.dataset.user) {
         currentTop.replaceWith(top);
         root.lang = top.dataset.lang;

@@ -74,7 +74,6 @@ struct Card {
     name: String,
     description: String,
     public: bool,
-    author: String,
     artwork: Option<String>,
 }
 
@@ -93,7 +92,6 @@ struct PresetCard {
     description: String,
     #[serde(rename = "public")]
     public: bool,
-    author: String,
     artwork: Option<String>,
 }
 
@@ -105,7 +103,6 @@ struct PresetOut {
     description: String,
     #[serde(rename = "public")]
     public: bool,
-    author: String,
     artwork: Option<String>,
     css: String,
     js: String,
@@ -836,8 +833,13 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
         other_label = other.to_uppercase(),
     );
     let content = format!(r#"<main id="main" data-title="{}">{main}</main>"#, esc(&title));
+    let footer = format!(
+        r#"<footer id="market-footer" class="market-footer"><span>{}</span><span>{} <a href="mailto:nihilist.support@yandex.ru">nihilist.support@yandex.ru</a></span></footer>"#,
+        t(lang, "footer_about"),
+        t(lang, "footer_support"),
+    );
     if fragment {
-        return format!(r#"<template id="page-seo">{tags}</template>{top}{content}"#);
+        return format!(r#"<template id="page-seo">{tags}</template>{top}{content}{footer}"#);
     }
     format!(r#"<!doctype html>
 <html lang="{lang}" data-theme="{theme}" data-user="{user_flag}">
@@ -856,6 +858,7 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
 <body>
 {top}
 {content}
+{footer}
 <p id="toast" class="toast" role="status" aria-atomic="true"></p>
 <script>{BOOT}</script>
 </body>
@@ -1028,7 +1031,6 @@ fn render_preset(lang: &str, preset: &PresetOut) -> String {
     let description = if preset.description.is_empty() { String::new() } else {
         format!("<p>{}</p>", esc(&blurb(lang, &preset.name, &preset.description)))
     };
-    let author = esc(if preset.author.is_empty() { "NIHILIST" } else { &preset.author });
     let target = if preset.host == "*" {
         let links: String = PLATFORMS.iter().map(|(host, label, _)| service_link(host, label)).collect();
         format!(r#"<p class="lead">{}</p><div class="detail-services">{links}</div>"#, t(lang, "any_site"))
@@ -1050,7 +1052,6 @@ fn render_preset(lang: &str, preset: &PresetOut) -> String {
 <div class="detail-split">
   <div class="detail-info">
     <h1>{name}</h1>
-    <p class="detail-author">{author}</p>
     {description}
     {target}
   </div>
@@ -1098,6 +1099,8 @@ fn blurb(lang: &str, name: &str, description: &str) -> String {
 fn t(lang: &str, key: &str) -> &'static str {
     let en = lang == "en";
     match key {
+        "footer_about" => if en { "Nihilist is a tool for customizing the frontend of any website." } else { "Nihilist - инструмент для кастомизации фронтенда любого сайта." },
+        "footer_support" => if en { "Feature requests and bugs" } else { "Идеи и баги" },
         "catalog" => if en { "Catalog" } else { "Каталог" },
         "catalog_heading" => if en { "Website presets" } else { "Пресеты для сайтов" },
         "my" => if en { "My presets" } else { "Мои пресеты" },
@@ -1269,9 +1272,9 @@ async fn artwork(Path(file): Path<String>) -> Response {
 fn list_public(conn: &Connection, host: &str, q: &str, limit: i64) -> rusqlite::Result<Vec<Card>> {
     let like = if q.is_empty() { String::new() } else { like_contains(&q.to_lowercase()) };
     let mut stmt = conn.prepare_cached(
-        "SELECT p.id, p.host, p.name, p.description, p.is_public, COALESCE(u.name, ''),
+        "SELECT p.id, p.host, p.name, p.description, p.is_public,
                 json_extract(p.payload, '$.artwork')
-         FROM presets p LEFT JOIN users u ON u.id = p.user_id
+         FROM presets p
          WHERE p.is_public = 1
            AND (?1 = '*' OR p.host = ?1 OR p.host = '*')
            AND (?2 = '' OR unicode_lower(p.name) LIKE ?2 ESCAPE '\\' OR unicode_lower(p.description) LIKE ?2 ESCAPE '\\')
@@ -1283,9 +1286,9 @@ fn list_public(conn: &Connection, host: &str, q: &str, limit: i64) -> rusqlite::
 
 fn list_mine(conn: &Connection, user_id: i64) -> rusqlite::Result<Vec<Card>> {
     let mut stmt = conn.prepare_cached(
-        "SELECT p.id, p.host, p.name, p.description, p.is_public, COALESCE(u.name, ''),
+        "SELECT p.id, p.host, p.name, p.description, p.is_public,
                 json_extract(p.payload, '$.artwork')
-         FROM presets p LEFT JOIN users u ON u.id = p.user_id
+         FROM presets p
          WHERE p.user_id = ?1 ORDER BY p.updated_at DESC, p.id DESC",
     )?;
     let rows = stmt.query_map(params![user_id], map_card)?;
@@ -1299,16 +1302,15 @@ fn map_card(row: &rusqlite::Row<'_>) -> rusqlite::Result<Card> {
         name: row.get(2)?,
         description: row.get(3)?,
         public: row.get::<_, i64>(4)? != 0,
-        author: row.get(5)?,
-        artwork: row.get(6)?,
+        artwork: row.get(5)?,
     })
 }
 
 fn load_preset(conn: &Connection, id: i64, owner: Option<i64>) -> rusqlite::Result<Option<PresetOut>> {
     let row = conn
         .query_row(
-            "SELECT p.host, p.name, p.description, p.is_public, p.payload, p.user_id, COALESCE(u.name, '')
-             FROM presets p LEFT JOIN users u ON u.id = p.user_id WHERE p.id = ?1",
+            "SELECT p.host, p.name, p.description, p.is_public, p.payload, p.user_id
+             FROM presets p WHERE p.id = ?1",
             params![id],
             |row| {
                 Ok((
@@ -1318,12 +1320,11 @@ fn load_preset(conn: &Connection, id: i64, owner: Option<i64>) -> rusqlite::Resu
                     row.get::<_, i64>(3)?,
                     row.get::<_, String>(4)?,
                     row.get::<_, Option<i64>>(5)?,
-                    row.get::<_, String>(6)?,
                 ))
             },
         )
         .optional()?;
-    let Some((host, name, description, public, payload, user_id, author)) = row else {
+    let Some((host, name, description, public, payload, user_id)) = row else {
         return Ok(None);
     };
     if public == 0 && (owner.is_none() || owner != user_id) {
@@ -1336,7 +1337,6 @@ fn load_preset(conn: &Connection, id: i64, owner: Option<i64>) -> rusqlite::Resu
         name,
         description,
         public: public != 0,
-        author,
         artwork: value.get("artwork").and_then(Value::as_str).map(str::to_owned),
         css: value.get("css").and_then(Value::as_str).unwrap_or("").to_string(),
         js: value.get("js").and_then(Value::as_str).unwrap_or("").to_string(),
@@ -1451,7 +1451,6 @@ fn card_json(card: &Card) -> PresetCard {
         name: card.name.clone(),
         description: card.description.clone(),
         public: card.public,
-        author: card.author.clone(),
         artwork: card.artwork.clone(),
     }
 }
