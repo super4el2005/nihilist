@@ -34,6 +34,17 @@
     themeLink.href = themeUrl;
   }
 
+  function revealActiveFilter(scrollLeft = 0) {
+    const row = document.querySelector(".platforms");
+    const active = row?.querySelector("[aria-current=true]");
+    if (!active) return;
+    row.scrollLeft = scrollLeft;
+    const viewport = row.getBoundingClientRect();
+    const card = active.getBoundingClientRect();
+    if (card.right > viewport.right) row.scrollLeft += card.right - viewport.right + 8;
+    if (card.left < viewport.left) row.scrollLeft -= viewport.left - card.left + 8;
+  }
+
   async function go(url, { push = true, body } = {}) {
     const id = ++navigation;
     closeSuggestions();
@@ -60,7 +71,10 @@
         error.textContent = top.dataset.error;
         setPreference("lang", root.lang);
       }
-      document.getElementById("main").replaceWith(next);
+      const current = document.getElementById("main");
+      const filterScroll = current.querySelector(".platforms")?.scrollLeft || 0;
+      current.replaceWith(next);
+      revealActiveFilter(filterScroll);
       const final = new URL(res.url);
       if (push && final.href !== location.href) history.pushState({}, "", final.pathname + final.search);
       syncHeader();
@@ -199,4 +213,5 @@
 
   addEventListener("popstate", () => go(new URL(location.href), { push: false }));
   syncHeader();
+  revealActiveFilter();
 })();

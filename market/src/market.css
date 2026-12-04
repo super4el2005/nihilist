@@ -38,8 +38,17 @@ button { cursor: pointer; }
 .icon svg { width: clamp(18px, 2vw, 35px); height: auto; }
 .lang { font-size: clamp(16px, 1.45vw, 23px); font-weight: 800; }
 .who { font-size: 12px; font-weight: 700; }
-.platforms { display: grid; grid-template-columns: .65fr repeat(5, 1fr); gap: 7px; padding: .8vw max(14px, 1.15vw) 1.1vw; }
-.plat { display: flex; align-items: center; justify-content: center; gap: clamp(4px, 1vw, 16px); min-height: clamp(36px, 3.55vw, 62px); border: 1.5px solid transparent; background: transparent; transform: skewX(-29deg); font-size: clamp(13px, 1.8vw, 30px); white-space: nowrap; }
+.platforms {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 7px;
+  padding: clamp(8px, .8vw, 18px) clamp(14px, 1.15vw, 24px) clamp(12px, 1.1vw, 20px);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.plat { display: flex; flex: 1 0 135px; min-width: max-content; align-items: center; justify-content: center; gap: clamp(4px, 1vw, 16px); min-height: clamp(36px, 3.55vw, 62px); padding-inline: 14px; border: 1.5px solid transparent; background: transparent; transform: skewX(-29deg); font-size: clamp(13px, 1.8vw, 30px); white-space: nowrap; }
+.plat:first-child { flex: .65 0 76px; }
 .plat i { display: grid; transform: skewX(29deg); }
 .plat svg { width: clamp(16px, 2.9vw, 48px); height: auto; }
 .plat b { transform: skewX(16deg); }
@@ -123,8 +132,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #111; color: #
   .links { order: 4; width: 100%; margin: 4px 7px; }
   .search { order: 5; flex-basis: 100%; }
   .brand { margin-right: auto; }
-  .platforms { display: flex; overflow: auto; padding: 8px 14px 12px; }
-  .plat { padding-inline: 14px; }
   .shot, .tile { --card-skew: -6deg; }
   .screen img, .tile > img { transform: skewX(6deg) scale(1.16); }
   .shot:hover img, .tile:hover img { transform: skewX(6deg) scale(1.24); }
