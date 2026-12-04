@@ -24,11 +24,15 @@
       <button type="button" id="tab-market"></button>
     </div>
     <div class="platform-picker" id="platform-picker">
-      <button class="platrow" id="platform" type="button" role="combobox" aria-label="Сайт: Я.Музыка" aria-expanded="false" aria-controls="platform-options">
+      <button class="platrow" id="platform" type="button" aria-haspopup="listbox" aria-label="Сайт: Я.Музыка" aria-expanded="false" aria-controls="platform-panel">
         <span class="note" id="platform-note" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M9 18a3 3 0 1 1-2.8-3L8 6l10-2v8.2A3 3 0 1 1 16 15V8.2l-6 1.2V18z"/></svg></span>
         <span class="plab"><b id="plat-name">Я.Музыка</b><small id="current-host">music.yandex.ru</small></span>
       </button>
-      <div class="platform-options" id="platform-options" role="listbox" aria-label="Сайты" hidden></div>
+      <div class="platform-panel" id="platform-panel" hidden>
+        <input id="platform-search" type="text" role="combobox" aria-label="Поиск сайта" aria-expanded="false" aria-autocomplete="list" aria-controls="platform-options" autocomplete="off" spellcheck="false">
+        <div class="platform-options" id="platform-options" role="listbox" aria-label="Сайты"></div>
+        <p class="platform-empty" id="platform-empty" role="status" hidden></p>
+      </div>
     </div>
     <div class="mine" id="mine">
       <div class="list" id="list"></div>
@@ -46,17 +50,12 @@
     <div id="market" hidden>
       <p class="market-empty" id="market-empty" hidden></p>
       <div id="preview" hidden>
-        <div class="market-card">
-          <button type="button" class="market-art" id="market-apply"><img id="preview-art" alt="" hidden><span id="apply-label"></span></button>
-          <div class="market-name">
-            <b id="preview-name"></b>
-            <div class="pager" id="pager">
-              <button type="button" id="prev" aria-label="Предыдущий пресет">‹</button>
-              <button type="button" id="next" aria-label="Следующий пресет">›</button>
-            </div>
-          </div>
-        </div>
+        <div id="market-track" class="market-track" role="region" aria-label="Пресеты" tabindex="0"></div>
         <div class="row market-actions">
+          <div class="pager" id="pager">
+            <button type="button" id="prev" aria-label="Предыдущий пресет">‹</button>
+            <button type="button" id="next" aria-label="Следующий пресет">›</button>
+          </div>
           <button type="button" class="primary" id="market-save"></button>
           <button type="button" id="code"></button>
         </div>
@@ -67,6 +66,14 @@
   </section>
   <p class="toast" id="status" role="status" aria-atomic="true"></p>
 </main>
+<template id="market-slide-template">
+  <article class="market-slide">
+    <div class="market-card">
+      <button type="button" class="market-art"><img alt="" decoding="async" hidden><span></span></button>
+      <div class="market-name"><b></b></div>
+    </div>
+  </article>
+</template>
 <script src="popup.js" defer></script>
 </body>
 </html>
