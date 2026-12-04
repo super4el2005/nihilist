@@ -6,7 +6,7 @@
 <title>NIHILIST</title>
 <link rel="stylesheet" href="popup.css">
 </head>
-<body data-auth="0">
+<body data-auth="pending">
 <header>
   <div class="brand"><span class="lockup"><svg class="mark" viewBox="200 100 590 320" aria-hidden="true"><g fill="currentColor"><path d="M225 404 413 134Q416 130 423 130H533L344 400Q342 404 338 404Z"/><path d="M460 392 494 343V228L533 174V286L656 111Q659 107 666 107H776L580 388Q577 392 571 392Z"/></g></svg><svg class="word" viewBox="92 445 790 95" role="img" aria-label="NIHILIST"><g fill="currentColor"><path d="M102 530 149 451H182L210 493 235 451H270L223 530H191L163 486 137 530Z"/><path d="M239 530 286 451H320L274 530Z"/><path d="M290 530 337 451H371L354 480H392L409 451H444L398 530H363L380 501H342L325 530Z"/><path d="M414 530 460 451H495L449 530Z"/><path d="M511 451H546L512 508H561L548 530H482Q466 530 472 516Z"/><path d="M561 530 608 451H642L596 530Z"/><path d="M755 451 743 472H687Q680 472 678 475L676 478Q674 481 680 481H713Q740 481 733 500L725 514Q715 530 693 530H613L625 509H686Q692 509 694 505L695 503Q697 500 691 500H658Q630 500 641 480L649 467Q659 451 685 451Z"/><path d="M768 451H868L855 473H824L790 530H756L789 473H755Z"/></g></svg></span></div>
   <div class="top-controls">
@@ -64,7 +64,10 @@
       <a id="catalog" href="https://nihilist.site/ru" target="_blank" rel="noreferrer"></a>
     </div>
   </section>
-  <p class="toast" id="status" role="status" aria-atomic="true"></p>
+  <div class="notices">
+    <p id="loading" class="loading" role="status" aria-atomic="true" hidden></p>
+    <p class="toast" id="status" role="status" aria-atomic="true"></p>
+  </div>
 </main>
 <template id="market-slide-template">
   <article class="market-slide">

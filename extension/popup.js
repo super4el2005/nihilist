@@ -1,5 +1,6 @@
 
 const SITE = "https://nihilist.site";
+const README_URL = "https://github.com/super4el2005/nihilist/blob/main/README.md";
 const BRIDGE_DOWNLOADS = "https://github.com/super4el2005/nihilist/releases/latest/download/";
 const BRIDGE_BINARIES = "macOS Apple Silicon — bridge-macos-arm64; macOS Intel — bridge-macos-x64; Linux x64 — bridge-linux-x64; Linux ARM64 — bridge-linux-arm64; Windows x64 — bridge-windows-x64.exe.";
 const I18N = {
@@ -32,7 +33,18 @@ const I18N = {
     previous: "Предыдущий пресет",
     next: "Следующий пресет",
     apply: "Применить",
-    loading: "Загрузка…"
+    loading: "Загрузка пресетов…",
+    checking: "Проверка входа…",
+    applying: "Применение пресета…",
+    restoring: "Восстановление страницы…",
+    saving: "Сохранение пресета…",
+    loadingCode: "Загрузка кода…",
+    loadError: "Не удалось загрузить пресеты",
+    authError: "Не удалось проверить вход",
+    applyError: "Не удалось применить пресет. Обновите вкладку и повторите.",
+    actionError: "Не удалось выполнить действие",
+    bridgeError: "Bridge не ответил на порту ",
+    disconnected: "Связь с Bridge прервалась."
   },
   en: {
     login: "Sign in with Yandex",
@@ -63,7 +75,18 @@ const I18N = {
     previous: "Previous preset",
     next: "Next preset",
     apply: "Apply",
-    loading: "Loading…"
+    loading: "Loading presets…",
+    checking: "Checking sign-in…",
+    applying: "Applying preset…",
+    restoring: "Restoring the page…",
+    saving: "Saving preset…",
+    loadingCode: "Loading code…",
+    loadError: "Could not load presets",
+    authError: "Could not check sign-in",
+    applyError: "Could not apply the preset. Reload the tab and try again.",
+    actionError: "Could not complete the action",
+    bridgeError: "Bridge did not respond on port ",
+    disconnected: "Bridge connection lost."
   }
 };
 const PLATFORMS = [
@@ -86,36 +109,31 @@ let activeId = null;
 let marketIndex = 0;
 let listRequest = 0;
 let bridgeUp = false;
+let configuredPort = 3920;
+let bridgeTimer;
 let toastTimer;
+const loadingJobs = new Map();
 
 const $ = (id) => document.getElementById(id);
 const text = (key) => (I18N[lang] || I18N.ru)[key];
 
 function promptText(port) {
-  const ru = lang !== "en";
-  const head = ru
-    ? "Создай пресет NIHILIST для открытого сайта по требованиям пользователя. Выбери точечную правку или полную замену интерфейса."
-    : "Build a NIHILIST preset for the open site based on the user's requirements. Choose a targeted edit or a full UI rebuild.";
-  const steps = ru
-    ? [
-        "Определи ОС и архитектуру машины, где будет запущен MCP. Скачай готовый бинарь NIHILIST Bridge, добавив к " + BRIDGE_DOWNLOADS + " подходящее имя файла. " + BRIDGE_BINARIES,
-        "На macOS/Linux сделай скачанный файл исполняемым через chmod +x. Подключи его абсолютный путь как команду MCP-сервера (транспорт stdio) с аргументами --port " + port + ". MCP-клиент сам запустит процесс. Если порт занят, выбери свободный порт на 127.0.0.1 и сообщи его пользователю.",
-        "Дождись, пока пользователь нажмёт «Подключить MCP». Вызови snapshot для нужного host и изучи outline, styles и resources.",
-        "Составь карту API для нужных функций. В Network или другом доступном сетевом инспекторе посмотри Fetch/XHR и запросы при обычных действиях пользователя. Для каждого действия запиши метод, путь, параметры или тело, форму ответа, требования к сессии, обработку ошибок и связь с состоянием интерфейса. resources из snapshot даёт только список URL. Если инспектора нет, используй доступный исходный код фронтенда или попроси обезличенные примеры запросов и ответов. Неподтверждённые операции оставь неподключёнными.",
-        "Для небольшой задачи сохрани DOM и поведение сайта, добавив точечный CSS/JS с replaceStyles: false. Если требования охватывают много экранов или точечные правки слишком дороги, поставь replaceStyles: true, скрой исходный интерфейс и смонтируй свой корневой элемент через js. replaceStyles отключает стили, а DOM и JS сайта остаются. Дождись готовности DOM и сделай повторное применение безопасным: один корневой элемент и один набор обработчиков.",
-        "Построй новый интерфейс на подтверждённых API сайта. Вынеси запросы и преобразование ответов в небольшой слой API, вызывай его из соответствующих действий интерфейса, обрабатывай загрузку, пустые данные и ошибки. Используй обычную сессию браузера и штатные механизмы сайта. Не копируй токены, cookies или пользовательские ответы в код пресета. Для работы с реальными API оставь replacements пустым. Запросы, меняющие данные, привязывай к явным действиям пользователя.",
-        "Вызови apply с host, css, js, replaceStyles и replacements. Проверь загрузку, повторное применение и нужные сценарии, используя чтение данных или тестовые записи для проверки. Затем вызови save_preset с теми же полями, названием и описанием. Укажи public: false, если пользователь не просил публиковать пресет."
-      ]
-    : [
-        "Identify the OS and architecture of the machine that will run MCP. Download the prebuilt NIHILIST Bridge by appending the matching filename to " + BRIDGE_DOWNLOADS + ". " + BRIDGE_BINARIES,
-        "On macOS/Linux, make the downloaded file executable with chmod +x. Configure its absolute path as the stdio MCP server command with arguments --port " + port + ". The MCP client starts the process. If the port is busy, choose a free port on 127.0.0.1 and tell the user which port to enter.",
-        "Wait until the user presses Connect MCP. Call snapshot for the target host and inspect outline, styles, and resources.",
-        "Map the API calls behind the required features. Use Network or another available network inspector to observe Fetch/XHR and requests made during normal user actions. For each action, record the method, path, parameters or body, response shape, session requirements, error behavior, and how the response updates the UI. The snapshot resources field only lists URLs. If network inspection is unavailable, inspect the available frontend source or ask for redacted request and response examples. Leave unverified operations disconnected.",
-        "For a small task, keep the site's DOM and behavior and add targeted CSS/JS with replaceStyles: false. If the scope spans many screens or targeted changes would take too long, set replaceStyles: true, hide the original UI, and mount your own root from js. replaceStyles disables styles while leaving the site's DOM and JS running. Wait for the DOM to be ready and make reapplication safe with one root and one set of event handlers.",
-        "Build the new interface on the site's verified APIs. Put requests and response mapping in a small API layer, invoke it from the corresponding UI actions, and handle loading, empty data, and errors. Use the existing browser session and the site's normal request mechanisms. Keep tokens, cookies, and user response data out of the preset code. Leave replacements empty when using live APIs. Send state-changing requests only in response to explicit user actions.",
-        "Call apply with host, css, js, replaceStyles, and replacements. Check loading, reapplication, and the required flows using read-only requests or test records for verification. Then call save_preset with the same fields, a name, and a description. Set public: false unless the user asked to publish the preset."
-      ];
-  return head + "\n" + steps.map((line, i) => (i + 1) + ". " + line).join("\n");
+  const lines = lang === "en" ? [
+    "Keep replies short. Read the NIHILIST README: " + README_URL,
+    "Download the matching Bridge binary from " + BRIDGE_DOWNLOADS + ". " + BRIDGE_BINARIES,
+    "On macOS/Linux, run chmod +x on the file. Configure its absolute path as the stdio MCP command with --port " + port + ". If taken, choose a free local port.",
+    'Once Bridge is running, say: "Bridge started on port [port]. Click Connect MCP in the extension."',
+    'Wait for the connection. When snapshot succeeds, say: "Connected. What do you want to change?" Wait for the answer.',
+    "Work through NIHILIST Bridge. Use the snapshot, then apply and save_preset. For broad changes, rebuild the UI with JS and replaceStyles using verified site APIs. Ask for missing API details. Keep the preset private unless the user asks to publish it. Test only if requested."
+  ] : [
+    "Отвечай кратко. Прочитай README NIHILIST: " + README_URL,
+    "Скачай готовый бинарь Bridge под свою платформу из " + BRIDGE_DOWNLOADS + ". " + BRIDGE_BINARIES,
+    "На macOS/Linux сделай файл исполняемым через chmod +x. Подключи его абсолютный путь как команду MCP по stdio с аргументом --port " + port + ". Если порт занят, выбери свободный локальный.",
+    "Когда Bridge запущен, скажи: «Бридж запущен, порт: [порт]. Нажми „Подключить MCP“ в расширении».",
+    "Дождись подключения. После успешного snapshot скажи: «Подключение успешно. Что хочешь изменить?» Дождись ответа.",
+    "Работай через NIHILIST Bridge. Используй данные snapshot, затем apply и save_preset. Для больших задач замени интерфейс через JS и replaceStyles, используя подтверждённые API сайта. Уточняй недостающие сведения об API. Сохраняй пресет приватным, если пользователь не просил его опубликовать. Тестируй только по просьбе пользователя."
+  ];
+  return lines.join("\n");
 }
 
 function paint() {
@@ -145,6 +163,7 @@ function paint() {
   $("lang").setAttribute("aria-label", text("lang"));
   $("mcp").textContent = text(bridgeUp ? "mcpOn" : "mcp");
   paintPlatform();
+  paintLoading();
 }
 
 function platformLabel(host, name) {
@@ -224,17 +243,61 @@ function choosePlatform(host) {
   if (user) loadPresets();
 }
 
-function status(message) {
+function status(message, error = false) {
   clearTimeout(toastTimer);
   const toast = $("status");
+  toast.classList.toggle("error", Boolean(message && error));
   toast.textContent = message || "";
   if (message) toastTimer = setTimeout(() => { toast.textContent = ""; }, 6000);
 }
 
+function showError(key, error) {
+  const detail = error?.message;
+  status(text(key) + (detail ? " · " + detail : ""), true);
+}
+
+function paintLoading() {
+  const key = [...loadingJobs.values()].at(-1);
+  const indicator = $("loading");
+  indicator.textContent = key ? text(key) : "";
+  indicator.hidden = !key;
+}
+
+function setLoading(id, key) {
+  if (key) loadingJobs.set(id, key);
+  else loadingJobs.delete(id);
+  paintLoading();
+}
+
+async function runAction(button, key, action) {
+  const job = Symbol();
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  setLoading(job, key);
+  try {
+    await action();
+  } catch (e) {
+    showError("actionError", e);
+  } finally {
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+    setLoading(job);
+  }
+}
+
 async function api(path, options) {
-  const res = await fetch(SITE + path, Object.assign({ credentials: "include", headers: { "x-nihilist": "1" } }, options || {}));
+  const res = await fetch(SITE + path, {
+    credentials: "include",
+    headers: { "x-nihilist": "1" },
+    signal: AbortSignal.timeout(12000),
+    ...options
+  });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  if (!res.ok) {
+    const error = new Error(data.error || res.statusText || String(res.status));
+    error.status = res.status;
+    throw error;
+  }
   return data;
 }
 
@@ -244,6 +307,9 @@ async function refresh() {
     user = me.user;
   } catch (e) {
     user = null;
+    if (e.status !== 401) showError("authError", e);
+  } finally {
+    setLoading("auth");
   }
   paint();
   if (user) await loadPresets();
@@ -254,14 +320,17 @@ async function loadPresets() {
   const query = tab === "mine" ? "/api/presets?mine=1" : "/api/presets?host=" + encodeURIComponent(selectedPlatform);
   presets = [];
   marketIndex = 0;
-  renderPresets(text("loading"));
+  setLoading("presets", "loading");
+  renderPresets("");
   try {
     const data = await api(query);
     if (request !== listRequest) return;
     presets = data.presets || [];
     renderPresets();
   } catch (e) {
-    if (request === listRequest) renderPresets(e.message);
+    if (request === listRequest) showError("loadError", e);
+  } finally {
+    if (request === listRequest) setLoading("presets");
   }
 }
 
@@ -269,7 +338,7 @@ function renderPresets(message = text("empty")) {
   if (tab === "market") {
     const track = $("market-track");
     $("preview").hidden = !presets.length;
-    $("market-empty").hidden = Boolean(presets.length);
+    $("market-empty").hidden = Boolean(presets.length) || !message;
     $("market-empty").textContent = message;
     $("preview-css").hidden = true;
     $("pager").hidden = presets.length < 2;
@@ -279,16 +348,16 @@ function renderPresets(message = text("empty")) {
     updateMarketActions();
     return;
   }
-  $("list").replaceChildren(presetRow(text("original"), !activeId, restoreOriginal));
+  $("list").replaceChildren(presetRow(text("original"), !activeId, "restoring", restoreOriginal));
   const visible = presets.filter((preset) => selectedPlatform === "*" || preset.host === selectedPlatform || preset.host === "*");
-  if (!visible.length) {
+  if (!visible.length && message) {
     const empty = document.createElement("p");
     empty.className = "list-empty";
     empty.textContent = message;
     $("list").append(empty);
   }
   for (const card of visible) {
-    $("list").append(presetRow(card.name, String(card.id) === activeId, () => activate(card)));
+    $("list").append(presetRow(card.name, String(card.id) === activeId, "applying", () => activate(card)));
   }
 }
 
@@ -305,7 +374,7 @@ function marketSlide(card, index) {
   action.querySelector("span").textContent = text("apply");
   action.onclick = () => {
     if (index !== marketIndex) scrollToPreset(index);
-    else activate(card).catch((e) => status(e.message));
+    else runAction(action, "applying", () => activate(card));
   };
   slide.querySelector(".market-name b").textContent = card.name;
   return slide;
@@ -335,14 +404,14 @@ $("market-track").onscroll = () => {
   updateMarketActions();
 };
 
-function presetRow(name, selected, action) {
+function presetRow(name, selected, loading, action) {
   const row = document.createElement("div");
   row.className = "item" + (selected ? " on" : "");
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = name;
   button.setAttribute("aria-pressed", String(selected));
-  button.onclick = () => action().catch((e) => status(e.message));
+  button.onclick = () => runAction(button, loading, action);
   row.append(button);
   return row;
 }
@@ -373,23 +442,28 @@ async function activate(card) {
   bag[String(full.id)] = full;
   active[host] = String(full.id);
   await chrome.storage.local.set({ presets: bag, active });
-  try { await chrome.tabs.sendMessage(activeTab.id, { op: "apply", preset: full }); } catch (e) {}
+  try {
+    await chrome.tabs.sendMessage(activeTab.id, { op: "apply", preset: full });
+  } catch {
+    throw new Error(text("applyError"));
+  }
   activeId = String(full.id);
   if (tab === "mine") renderPresets();
   status(text("applied"));
 }
 
 async function boot() {
+  setLoading("auth", "checking");
   const stored = await chrome.storage.local.get(["lang", "theme", "bridgePort", "bridgeUp", "active"]);
   lang = stored.lang || (((navigator.language || "").toLowerCase().startsWith("en")) ? "en" : "ru");
   theme = stored.theme || "light";
-  $("port").value = stored.bridgePort || 3920;
+  configuredPort = stored.bridgePort || 3920;
+  $("port").value = configuredPort;
   const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (activeTab && activeTab.url && /^https?:/.test(activeTab.url)) currentHost = new URL(activeTab.url).hostname;
   selectedPlatform = PLATFORMS.some(([host]) => host === currentHost) ? currentHost : currentHost ? "*" : "music.yandex.ru";
   activeId = stored.active?.[currentHost] || null;
   bridgeUp = Boolean(stored.bridgeUp);
-  paint();
   await refresh();
 }
 
@@ -404,7 +478,8 @@ $("lang").onclick = async () => {
   paint();
   if (user) await loadPresets();
 };
-$("login").onclick = () => chrome.tabs.create({ url: SITE + "/" + lang + "/login" });
+$("login").onclick = () => chrome.tabs.create({ url: SITE + "/" + lang + "/login" })
+  .catch((e) => showError("actionError", e));
 $("tab-mine").onclick = async () => { tab = "mine"; paint(); await loadPresets(); };
 $("tab-market").onclick = async () => { tab = "market"; paint(); await loadPresets(); };
 $("platform").onclick = () => {
@@ -445,23 +520,22 @@ $("platform-options").onclick = (event) => {
 };
 $("prev").onclick = () => scrollToPreset(marketIndex - 1);
 $("next").onclick = () => scrollToPreset(marketIndex + 1);
-$("code").onclick = async () => {
+$("code").onclick = () => {
   const card = presets[marketIndex];
   if (!card) return;
   const preview = $("preview-css");
   if (!preview.hidden) { preview.hidden = true; return; }
-  try {
+  runAction($("code"), "loadingCode", async () => {
     const full = await api("/api/presets/" + card.id);
     if (tab !== "market" || presets[marketIndex]?.id !== card.id) return;
     preview.textContent = full.css || "";
     preview.hidden = false;
-  } catch (e) { status(e.message); }
+  });
 };
-$("market-save").onclick = async () => {
+$("market-save").onclick = () => {
   const card = presets[marketIndex];
   if (!card) return;
-  $("market-save").disabled = true;
-  try {
+  runAction($("market-save"), "saving", async () => {
     const full = await api("/api/presets/" + card.id);
     await api("/api/presets", {
       method: "POST",
@@ -472,11 +546,7 @@ $("market-save").onclick = async () => {
     paint();
     status(text("saved"));
     await loadPresets();
-  } catch (e) {
-    status(e.message);
-  } finally {
-    $("market-save").disabled = false;
-  }
+  });
 };
 $("prompt").onclick = async () => {
   const port = bridgePort();
@@ -484,27 +554,76 @@ $("prompt").onclick = async () => {
     await navigator.clipboard.writeText(promptText(port));
     status(text("copied"));
   } catch {
-    status(text("copyError"));
+    status(text("copyError"), true);
   }
-};
-$("mcp").onclick = async () => {
-  const port = bridgePort();
-  await chrome.storage.local.set({ bridgePort: port });
-  status(bridgeUp ? text("mcpOn") : text("connection") + " · " + port);
 };
 function bridgePort() {
   const input = $("port");
   return input.value && input.validity.valid ? input.valueAsNumber : 3920;
 }
+
+async function storeBridgePort(port) {
+  if (port === configuredPort) return;
+  const previous = configuredPort;
+  configuredPort = port;
+  bridgeUp = false;
+  $("mcp").textContent = text("mcp");
+  try {
+    await chrome.storage.local.set({ bridgePort: port, bridgeUp: false });
+  } catch (e) {
+    if (configuredPort === port) configuredPort = previous;
+    throw e;
+  }
+}
+
+function finishBridgeConnection() {
+  clearTimeout(bridgeTimer);
+  bridgeTimer = undefined;
+  setLoading("bridge");
+  $("mcp").disabled = false;
+}
+
+$("mcp").onclick = async () => {
+  const port = bridgePort();
+  $("mcp").disabled = true;
+  setLoading("bridge", "connection");
+  try {
+    await storeBridgePort(port);
+    await chrome.storage.local.set({ bridgePort: port });
+    if (bridgeUp) {
+      finishBridgeConnection();
+      status(text("mcpOn"));
+      return;
+    }
+    bridgeTimer = setTimeout(() => {
+      finishBridgeConnection();
+      status(text("bridgeError") + port + ".", true);
+    }, 8000);
+  } catch (e) {
+    finishBridgeConnection();
+    showError("actionError", e);
+  }
+};
 $("port").onchange = () => {
   const port = bridgePort();
   $("port").value = port;
-  return chrome.storage.local.set({ bridgePort: port });
+  finishBridgeConnection();
+  storeBridgePort(port).catch((e) => showError("actionError", e));
 };
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local" || !changes.bridgeUp) return;
+  const wasConnected = bridgeUp;
   bridgeUp = Boolean(changes.bridgeUp.newValue);
   $("mcp").textContent = text(bridgeUp ? "mcpOn" : "mcp");
-  status(bridgeUp ? text("mcpOn") : "");
+  if (bridgeUp) {
+    finishBridgeConnection();
+    status(text("mcpOn"));
+  } else if (wasConnected) {
+    status(text("disconnected"), true);
+  }
 });
-boot().catch((e) => status(e.message));
+boot().catch((e) => {
+  setLoading("auth");
+  paint();
+  showError("authError", e);
+});
