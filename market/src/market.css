@@ -39,7 +39,6 @@ button { cursor: pointer; }
 .theme-sun, [data-theme=dark] .theme-moon { display: none; }
 [data-theme=dark] .theme-sun { display: block; }
 .lang { font-size: clamp(16px, 1.45vw, 23px); font-weight: 800; }
-.who { font-size: 12px; font-weight: 700; }
 .platforms {
   display: flex;
   flex-wrap: nowrap;
@@ -125,10 +124,14 @@ button { cursor: pointer; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
 .cell { border: 1px solid var(--fg); padding: 16px; background: var(--card); display: grid; gap: 10px; }
 .cell small, .lead { color: var(--muted); }
-.cabinet, .detail, .login { width: min(100% - 36px, 880px); margin: 28px auto; display: grid; gap: 14px; }
-:is(.cabinet,.detail,.login) :is(h1,p,pre) { margin: 0; }
+.cabinet, .detail, .login, .guide { width: min(100% - 36px, 880px); margin: 28px auto; display: grid; gap: 14px; }
+:is(.cabinet,.detail,.login,.guide) :is(h1,h2,p,pre,ol) { margin: 0; }
+.profile-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
+.profile-heading h1 { overflow-wrap: anywhere; min-width: 0; }
+.guide ol { display: grid; gap: 12px; max-width: 64ch; padding-left: 24px; }
+.guide li a { text-decoration: underline; font-weight: 700; }
 .detail-art:empty { display: none; }
-.detail h1, .cabinet h1, .login h1 { font-size: clamp(32px, 5vw, 65px); line-height: 1.05; letter-spacing: -.05em; }
+.detail h1, .cabinet h1, .login h1, .guide h1 { font-size: clamp(32px, 5vw, 65px); line-height: 1.05; letter-spacing: -.05em; }
 .detail pre { border-left: 4px solid var(--accent); }
 .detail-art img { display: block; width: 100%; max-height: 440px; object-fit: cover; }
 .editor { display: grid; gap: 10px; }
@@ -144,7 +147,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #111; color: #
 }
 @media (max-width: 760px) {
   .top { flex-wrap: wrap; padding: 12px; }
-  .top .div, .who { display: none; }
+  .top .div { display: none; }
   .links { order: 4; width: 100%; margin: 4px 7px; }
   .search { order: 5; flex-basis: 100%; }
   .brand { margin-right: auto; }

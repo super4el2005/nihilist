@@ -255,6 +255,7 @@ async fn main() {
         .route("/api/presets", get(api_list).post(api_create))
         .route("/api/presets/{id}", get(api_one).put(api_update).delete(api_delete))
         .route("/{lang}", get(catalog))
+        .route("/{lang}/help", get(help_page))
         .route("/{lang}/my", get(my_page).post(my_post))
         .route("/{lang}/preset/{id}", get(preset_page))
         .route("/{lang}/login", get(login))
@@ -351,6 +352,15 @@ async fn catalog(State(app): State<App>, Path(lang): Path<String>, Query(q): Que
         return finish_private(&app, lang, &theme_of(&headers), user.as_ref(), &main, fragment);
     }
     finish_public(&app, &key, lang, &theme_of(&headers), &main, fragment, &headers)
+}
+
+async fn help_page(State(app): State<App>, Path(lang): Path<String>, headers: HeaderMap) -> Response {
+    let Some(lang) = norm_lang(&lang) else {
+        return redirect("/ru");
+    };
+    let user = session_user(&app, &headers);
+    let main = render_help(lang, user.is_some());
+    finish_private(&app, lang, &theme_of(&headers), user.as_ref(), &main, is_fragment(&headers))
 }
 
 async fn my_page(State(app): State<App>, Path(lang): Path<String>, headers: HeaderMap) -> Response {
@@ -729,14 +739,13 @@ fn bump(app: &App) {
 fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: bool) -> String {
     let title = format!("NIHILIST — {}", t(lang, "catalog"));
     let other = if lang == "en" { "ru" } else { "en" };
-    let account = if let Some(user) = user {
+    let account = if user.is_some() {
         format!(
-            "<span class=\"who\">{}</span><form method=\"post\" action=\"/{lang}/logout\" data-spa><button class=\"pill\" type=\"submit\">{}</button></form>",
-            esc(&user.name),
-            t(lang, "logout")
+            r#"<a class="icon profile-link" href="/{lang}/my" data-spa aria-label="{}">{PROFILE}</a>"#,
+            t(lang, "profile"),
         )
     } else {
-        format!("<a class=\"pill on\" href=\"/{lang}/login\"><span>{}</span></a>", t(lang, "login"))
+        String::new()
     };
     let next_theme = if theme == "dark" { "light" } else { "dark" };
     let user_flag = if user.is_some() { "1" } else { "0" };
@@ -747,7 +756,7 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
   <span class="div">/</span>
   <nav class="links">
     <a class="pill catalog-link" href="/{lang}" data-spa><span>{catalog}</span></a>
-    <a class="pill" href="/{lang}/my" data-spa><span>{mine}</span></a>
+    <a class="pill" href="/{lang}/help" data-spa><span>{help}</span></a>
   </nav>
   <form class="search" data-spa action="/{lang}" method="get">
     <input type="text" name="q" maxlength="80" placeholder="{search}" aria-label="{search}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions">
@@ -760,7 +769,7 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
 </header>"#,
         logo = LOGO,
         catalog = t(lang, "catalog"),
-        mine = t(lang, "my"),
+        help = t(lang, "help"),
         search = t(lang, "search"),
         theme_label = t(lang, "theme"),
         moon = MOON,
@@ -862,6 +871,33 @@ fn cover(artwork: Option<&str>) -> String {
     artwork.map_or_else(String::new, |url| format!(r#"<img src="{}" alt="" decoding="async">"#, esc(url)))
 }
 
+fn render_help(lang: &str, signed_in: bool) -> String {
+    let sign_in = if signed_in {
+        String::new()
+    } else {
+        format!(r#"<a class="pill" href="/{lang}/login"><span>{}</span></a>"#, t(lang, "login"))
+    };
+    let steps = if lang == "en" {
+        [
+            r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Download the extension</a> and unzip it. Open <code>chrome://extensions</code>, turn on Developer mode, then choose Load unpacked and select the folder."#,
+            "Open the extension and sign in with Yandex. Open the site you want to customise.",
+            "In the extension, open Marketplace and click a preset cover to apply it. Use Save to add it to My presets. Select Original to restore the site.",
+            "To make your own preset, add CSS under My presets → Create preset. To work with an agent, use Copy prompt and follow the connection steps.",
+        ]
+    } else {
+        [
+            r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Скачайте расширение</a> и распакуйте архив. На странице <code>chrome://extensions</code> включите режим разработчика, нажмите «Загрузить распакованное расширение» и выберите папку."#,
+            "Откройте расширение и войдите через Яндекс. Перейдите на сайт, который хотите изменить.",
+            "В расширении откройте «Маркетплейс» и нажмите на обложку пресета. Кнопка «Сохранить» добавит его в «Мои пресеты». Чтобы вернуть вид сайта, выберите «Оригинал».",
+            "Чтобы сделать свой пресет, добавьте CSS в «Мои пресеты» → «Создать пресет». Для работы с агентом нажмите «Скопировать промпт» и следуйте шагам подключения.",
+        ]
+    };
+    format!(
+        r#"<section class="guide"><h1>{}</h1><ol><li>{}</li><li>{}</li><li>{}</li><li>{}</li></ol><div>{sign_in}</div></section>"#,
+        t(lang, "help"), steps[0], steps[1], steps[2], steps[3],
+    )
+}
+
 fn render_my(lang: &str, user: &User, cards: &[Card]) -> String {
     let mut list = String::from("<div class=\"grid\">");
     for card in cards {
@@ -880,7 +916,11 @@ fn render_my(lang: &str, user: &User, cards: &[Card]) -> String {
     list.push_str("</div>");
     format!(
         r#"<section class="cabinet">
-<h1>{hello}, {name}</h1>
+<div class="profile-heading">
+  <h1>{name}</h1>
+  <form method="post" action="/{lang}/logout" data-spa><button type="submit" class="pill"><span>{logout}</span></button></form>
+</div>
+<h2>{mine}</h2>
 <p class="lead">{lead}</p>
 <form class="editor" method="post" action="/{lang}/my" data-spa>
   <label>{name_l}<input name="name" maxlength="80" required></label>
@@ -895,7 +935,8 @@ fn render_my(lang: &str, user: &User, cards: &[Card]) -> String {
 <button class="pill" type="button" data-copy="prompt-text">{copy}</button>
 {list}
 </section>"#,
-        hello = t(lang, "hello"),
+        logout = t(lang, "logout"),
+        mine = t(lang, "my"),
         name = esc(&user.name),
         lead = t(lang, "lead"),
         name_l = t(lang, "name"),
@@ -990,7 +1031,8 @@ fn t(lang: &str, key: &str) -> &'static str {
         "all" => if en { "All" } else { "Все" },
         "more" => if en { "All presets" } else { "Все пресеты" },
         "results" => if en { "Results" } else { "Результаты" },
-        "hello" => if en { "Hello" } else { "Привет" },
+        "help" => if en { "How to use" } else { "Как пользоваться" },
+        "profile" => if en { "Profile" } else { "Профиль" },
         "lead" => if en { "A preset replaces the frontend of the site you open in the extension." } else { "Пресет заменяет фронтенд сайта, который вы открыли в расширении." },
         "name" => if en { "Name" } else { "Название" },
         "host" => if en { "Site host, or *" } else { "Хост сайта или *" },
@@ -1487,6 +1529,7 @@ fn fnv(value: &str) -> u64 {
 }
 
 const LOGO: &str = r#"<span class="lockup"><svg class="mark" viewBox="200 100 590 320" aria-hidden="true"><g fill="currentColor"><path d="M225 404 413 134Q416 130 423 130H533L344 400Q342 404 338 404Z"/><path d="M460 392 494 343V228L533 174V286L656 111Q659 107 666 107H776L580 388Q577 392 571 392Z"/></g></svg><svg class="word" viewBox="92 445 790 95" role="img" aria-label="NIHILIST"><g fill="currentColor"><path d="M102 530 149 451H182L210 493 235 451H270L223 530H191L163 486 137 530Z"/><path d="M239 530 286 451H320L274 530Z"/><path d="M290 530 337 451H371L354 480H392L409 451H444L398 530H363L380 501H342L325 530Z"/><path d="M414 530 460 451H495L449 530Z"/><path d="M511 451H546L512 508H561L548 530H482Q466 530 472 516Z"/><path d="M561 530 608 451H642L596 530Z"/><path d="M755 451 743 472H687Q680 472 678 475L676 478Q674 481 680 481H713Q740 481 733 500L725 514Q715 530 693 530H613L625 509H686Q692 509 694 505L695 503Q697 500 691 500H658Q630 500 641 480L649 467Q659 451 685 451Z"/><path d="M768 451H868L855 473H824L790 530H756L789 473H755Z"/></g></svg></span>"#;
+const PROFILE: &str = r#"<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9" r="2.8"/><path d="M5.7 18.4c.7-2.7 3.2-4.4 6.3-4.4s5.6 1.7 6.3 4.4"/></g></svg>"#;
 const MOON: &str = r#"<svg class="theme-moon" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 15.1A8.8 8.8 0 0 1 8.9 3.5a8.8 8.8 0 1 0 11.6 11.6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>"#;
 const SUN: &str = r#"<svg class="theme-sun" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42m0-14.14-1.42 1.42m-11.3 11.3-1.42 1.42"/></g></svg>"#;
 const ICO_MUSIC: &str = r#"<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 1h2v6.1l4.3-4.3 1.4 1.4L14.4 8.5H21v2h-6.6l4.3 4.3-1.4 1.4L13 11.8V19h-2v-7.2l-4.3 4.3-1.4-1.4 4.3-4.3H3v-2h6.6L5.3 4.2l1.4-1.4L11 7.1z"/></svg>"#;
