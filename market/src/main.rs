@@ -844,6 +844,7 @@ fn document(lang: &str, theme: &str, user: Option<&User>, main: &str, fragment: 
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="yandex-verification" content="ec4d6274783ace63" />
 <title>{title}</title>
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96">
