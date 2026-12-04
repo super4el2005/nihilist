@@ -1,11 +1,21 @@
 {
   "manifest_version": 3,
   "name": "NIHILIST",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Replace any site frontend with a preset, or let an agent build one.",
+  "icons": {
+    "16": "icons/nihilist-16.png",
+    "32": "icons/nihilist-32.png",
+    "48": "icons/nihilist-48.png",
+    "128": "icons/nihilist-128.png"
+  },
   "action": {
     "default_title": "NIHILIST",
-    "default_popup": "extension.html"
+    "default_popup": "extension.html",
+    "default_icon": {
+      "16": "icons/nihilist-16.png",
+      "32": "icons/nihilist-32.png"
+    }
   },
   "background": { "service_worker": "background.js" },
   "permissions": ["storage", "activeTab", "tabs"],
