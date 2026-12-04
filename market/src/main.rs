@@ -965,30 +965,45 @@ fn render_help(lang: &str, signed_in: bool) -> String {
 }
 
 fn render_my(lang: &str, user: &User, cards: &[Card]) -> String {
-    let mut list = String::from("<div class=\"grid\">");
-    for card in cards {
-        list.push_str(&format!(
-            "<article class=\"cell\"><b>{}</b><small>{}</small><form method=\"post\" action=\"/{lang}/my\" data-spa><input type=\"hidden\" name=\"delete_id\" value=\"{id}\"><button class=\"pill\" type=\"submit\">{del}</button></form></article>",
-            esc(&card.name),
-            esc(&card.host),
-            lang = lang,
-            id = card.id,
-            del = t(lang, "delete"),
-        ));
-    }
-    if cards.is_empty() {
-        list.push_str(&format!("<p>{}</p>", t(lang, "empty")));
-    }
-    list.push_str("</div>");
+    let list = if cards.is_empty() {
+        format!(r#"<p class="profile-empty">{}</p>"#, t(lang, "empty"))
+    } else {
+        let rows: String = cards.iter().map(|card| {
+            let name = esc(&card.name);
+            let host = if card.host == "*" { t(lang, "any_site").to_owned() } else { esc(&card.host) };
+            let visibility = if card.public { t(lang, "listed") } else { t(lang, "private") };
+            let art = cover(card.artwork.as_deref());
+            let id = card.id;
+            let delete = t(lang, "delete");
+            format!(
+                r#"<li class="profile-preset">
+  <a class="profile-preset-link" href="/{lang}/preset/{id}" data-spa>
+    <span class="profile-thumb" aria-hidden="true">{art}</span>
+    <span class="profile-preset-info"><strong>{name}</strong><small>{host}</small></span>
+  </a>
+  <span class="profile-visibility">{visibility}</span>
+  <form method="post" action="/{lang}/my" data-spa>
+    <input type="hidden" name="delete_id" value="{id}">
+    <button class="pill" type="submit"><span>{delete}</span></button>
+  </form>
+</li>"#
+            )
+        }).collect();
+        format!(r#"<ul class="profile-list" role="list">{rows}</ul>"#)
+    };
     format!(
         r#"<section class="cabinet">
 <div class="profile-heading">
   <h1>{name}</h1>
   <form method="post" action="/{lang}/logout" data-spa><button type="submit" class="pill"><span>{logout}</span></button></form>
 </div>
-<h2>{mine}</h2>
-<p class="lead">{bridge}</p>
-<div><a class="pill" href="/{lang}/help" data-spa><span>{help}</span></a></div>
+<div class="profile-library">
+  <div>
+    <h2>{mine}</h2>
+    <p class="lead">{bridge}</p>
+  </div>
+  <a class="pill on" href="/{lang}/help" data-spa><span>{help}</span></a>
+</div>
 {list}
 </section>"#,
         logout = t(lang, "logout"),
@@ -996,7 +1011,6 @@ fn render_my(lang: &str, user: &User, cards: &[Card]) -> String {
         name = esc(&user.name),
         bridge = t(lang, "bridge_creation"),
         help = t(lang, "help"),
-        list = list,
     )
 }
 
@@ -1100,7 +1114,9 @@ fn t(lang: &str, key: &str) -> &'static str {
         "all" => if en { "All" } else { "Все" },
         "more" => if en { "All presets" } else { "Все пресеты" },
         "results" => if en { "Results" } else { "Результаты" },
-        "bridge_creation" => if en { "Create new presets with an AI agent through NIHILIST Bridge in the extension." } else { "Новые пресеты создаются через ИИ-агента и NIHILIST Bridge в расширении." },
+        "bridge_creation" => if en { "Presets saved through NIHILIST Bridge appear here automatically." } else { "Пресеты, сохранённые через NIHILIST Bridge, появляются здесь автоматически." },
+        "listed" => if en { "In catalog" } else { "В каталоге" },
+        "private" => if en { "Private" } else { "Личный" },
         "help" => if en { "How to use" } else { "Как пользоваться" },
         "profile" => if en { "Profile" } else { "Профиль" },
         "any_site" => if en { "Works on any website" } else { "Подходит для любого сайта" },

@@ -122,18 +122,51 @@ button { cursor: pointer; }
 .tile-cap em { min-height: 26px; }
 .shot:nth-child(even) em, .tile:nth-child(odd) em { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 7px) 100%, 0 100%); }
 .empty { padding: 28px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
-.cell { border: 1px solid var(--fg); padding: 16px; background: var(--card); display: grid; gap: 10px; }
-.cell small, .lead { color: var(--muted); }
-.cabinet, .login { width: min(100% - 36px, 880px); margin: 28px auto; display: grid; gap: 14px; }
-:is(.cabinet,.detail,.login,.guide) :is(h1,h2,p,pre,ol) { margin: 0; }
-.profile-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
-.profile-heading h1 { overflow-wrap: anywhere; min-width: 0; }
-.cabinet h1, .login h1 { font-size: clamp(32px, 5vw, 65px); line-height: 1.05; letter-spacing: -.05em; }
-.guide, .detail {
+.lead { color: var(--muted); }
+.login { width: min(100% - 36px, 880px); margin: 28px auto; display: grid; gap: 14px; }
+:is(.cabinet,.detail,.login,.guide) :is(h1,h2,p,pre,ol,ul) { margin: 0; }
+.login h1 { font-size: clamp(32px, 5vw, 65px); line-height: 1.05; letter-spacing: -.05em; }
+.guide, .detail, .cabinet {
   --page-gutter: clamp(16px, 2.5vw, 56px);
   margin: clamp(18px, 3vw, 52px) var(--page-gutter);
 }
+.profile-heading, .profile-library {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-inline-end: 14px;
+}
+.profile-heading {
+  padding-bottom: clamp(16px, 2vw, 36px);
+  border-bottom: 3px solid var(--accent);
+}
+.profile-heading h1 { font-size: clamp(36px, 5.2vw, 94px); line-height: 1; letter-spacing: -.055em; overflow-wrap: anywhere; min-width: 0; }
+.profile-library { margin-block: clamp(16px, 2vw, 36px) 14px; }
+.profile-library h2 { font-size: clamp(26px, 3vw, 54px); line-height: 1.05; letter-spacing: -.04em; }
+.profile-library p { margin-top: 6px; font-size: clamp(16px, 1.3vw, 24px); }
+.profile-list { display: grid; gap: 6px; list-style: none; padding: 0; }
+.profile-preset, .profile-empty {
+  background: var(--card);
+  border-left: 4px solid var(--accent);
+  padding: clamp(10px, 1vw, 18px) clamp(14px, 2vw, 32px);
+}
+.profile-preset { display: flex; align-items: center; flex-wrap: wrap; gap: 10px clamp(14px, 2.2vw, 36px); }
+.profile-preset-link { display: flex; flex: 1 1 220px; align-items: center; gap: clamp(12px, 1.35vw, 24px); min-width: 0; }
+.profile-thumb {
+  flex: 0 0 clamp(56px, 7.5vw, 140px);
+  aspect-ratio: 1.65;
+  background: linear-gradient(124deg, #242424 50%, #333 50% 70%, #242424 70%);
+  clip-path: polygon(12% 0, 100% 0, 88% 100%, 0 100%);
+}
+.profile-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.profile-preset-info { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.profile-preset-info strong { font-size: clamp(18px, 2vw, 34px); line-height: 1.05; }
+.profile-preset-link:hover strong { text-decoration: underline; }
+.profile-visibility, .profile-preset-info small { color: var(--muted); font-size: clamp(14px, 1.1vw, 20px); }
+.profile-preset .pill { font-size: clamp(14px, 1.15vw, 20px); }
+.profile-empty { font-size: clamp(18px, 1.7vw, 30px); padding-block: clamp(16px, 2.3vw, 40px); }
 .guide h1, .detail h1 {
   font-size: clamp(38px, 6vw, 112px);
   line-height: .96;

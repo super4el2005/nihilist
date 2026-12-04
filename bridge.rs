@@ -475,6 +475,12 @@ fn call_ext(state: &State, host: &str, kind: &str, extra: &J) -> Result<String, 
     let mut pending = link.pending.lock().unwrap();
     loop {
         if let Some(body) = pending.remove(&id) {
+            if let Some(reply) = parse_json(&body) {
+                if matches!(reply.get("ok"), Some(J::Bool(false))) {
+                    return Err(reply.get("error").and_then(J::as_str).filter(|error| !error.is_empty())
+                        .unwrap_or("extension operation failed").to_owned());
+                }
+            }
             return Ok(body);
         }
         let now = std::time::Instant::now();

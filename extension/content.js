@@ -130,15 +130,11 @@ function connect(port) {
         replaceStyles: !!msg.replaceStyles,
         replacements: msg.replacements || []
       };
-      fetch("https://nihilist.site/api/presets", {
-        method: "POST",
-        credentials: "include",
-        headers: { "content-type": "application/json", "x-nihilist": "1" },
-        body: JSON.stringify(body)
-      }).then(async (res) => {
-        const text = await res.text();
-        reply(msg.id, res.ok, text, res.ok ? "" : text);
-      }).catch((err) => reply(msg.id, false, null, String(err)));
+      chrome.runtime.sendMessage({ op: "save-bridge-preset", preset: body }).then((res) => {
+        if (socket === opened) reply(msg.id, res.ok, res.data, res.error);
+      }).catch((err) => {
+        if (socket === opened) reply(msg.id, false, null, String(err));
+      });
     }
   };
 }

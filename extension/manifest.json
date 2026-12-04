@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "NIHILIST",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Replace any site frontend with a preset, or let an agent build one.",
   "action": {
     "default_title": "NIHILIST",
     "default_popup": "extension.html"
   },
+  "background": { "service_worker": "background.js" },
   "permissions": ["storage", "activeTab", "tabs"],
   "host_permissions": ["<all_urls>"],
   "content_scripts": [
