@@ -116,6 +116,7 @@ input[type=checkbox] { accent-color: var(--accent); }
 #dev-workspace h1 { margin: 22px 0 4px; font-size: 24px; }
 #dev-target, #dev-filename, #dev-count { color: var(--muted); overflow-wrap: anywhere; }
 #dev-target { margin: 0 0 14px; }
+.dev-actions { margin-top: 0; }
 #dev-form { display: grid; gap: 12px; margin: 18px 0; }
 #dev-form label { font-weight: 750; }
 #dev-form :is(input:not([type=checkbox]), textarea) {
