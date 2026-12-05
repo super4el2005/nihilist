@@ -319,7 +319,7 @@ function renderPresets(message = text("empty")) {
 function marketSlide(card, index) {
   const slide = $("market-slide-template").content.firstElementChild.cloneNode(true);
   const art = slide.querySelector("img");
-  if (card.artwork?.startsWith("/art/")) {
+  if (card.artwork?.startsWith("/art/") || card.artwork === "/api/presets/" + card.id + "/cover") {
     if (index > 1) art.loading = "lazy";
     art.src = SITE + card.artwork;
     art.hidden = false;
@@ -494,7 +494,10 @@ $("market-save").onclick = () => {
     await api("/api/presets", {
       method: "POST",
       headers: { "content-type": "application/json", "x-nihilist": "1" },
-      body: JSON.stringify({ name: full.name, host: full.host, description: full.description, js: full.js, public: false })
+      body: JSON.stringify({
+        name: full.name, host: full.host, description: full.description, js: full.js, public: false,
+        cover_from: full.artwork === "/api/presets/" + full.id + "/cover" ? full.id : undefined
+      })
     });
     tab = "mine";
     paint();

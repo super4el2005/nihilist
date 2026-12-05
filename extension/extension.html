@@ -66,6 +66,13 @@
       <form id="dev-form">
         <label><span id="dev-name-label"></span><input id="dev-name" required maxlength="80"></label>
         <label><span id="dev-description-label"></span><textarea id="dev-description" maxlength="280"></textarea></label>
+        <div class="dev-cover">
+          <div class="row">
+            <button type="button" id="dev-capture"></button>
+            <button type="button" id="dev-clear-cover" hidden></button>
+          </div>
+          <img id="dev-cover" alt="" hidden>
+        </div>
         <label><input id="dev-public" type="checkbox"> <span id="dev-public-label"></span></label>
         <button class="wide" id="dev-save" type="submit" disabled></button>
       </form>

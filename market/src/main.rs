@@ -18,6 +18,7 @@ use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use cookie::{Cookie, SameSite};
 use rusqlite::functions::FunctionFlags;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -27,6 +28,7 @@ use tokio::net::TcpListener;
 use tower_http::timeout::TimeoutLayer;
 
 const MAX_PAYLOAD: usize = 256 * 1024;
+const MAX_COVER: usize = 36 * 1024;
 const MAX_PRESETS: i64 = 50;
 const MAX_DB: u64 = 6 * 1024 * 1024 * 1024;
 const PAGE_CACHE: usize = 32;
@@ -117,6 +119,8 @@ struct PresetIn {
     #[serde(default = "yes")]
     public: bool,
     js: String,
+    cover_jpeg: Option<String>,
+    cover_from: Option<i64>,
 }
 
 fn yes() -> bool {
@@ -238,6 +242,7 @@ async fn main() {
         .route("/api/suggestions", get(suggestions))
         .route("/api/presets", get(api_list).post(api_create))
         .route("/api/presets/{id}", get(api_one).put(api_update).delete(api_delete))
+        .route("/api/presets/{id}/cover", get(api_preset_cover))
         .route("/{lang}", get(catalog))
         .route("/{lang}/help", get(help_page))
         .route("/{lang}/my", get(my_page).post(my_post))
@@ -648,6 +653,19 @@ async fn api_one(State(app): State<App>, Path(id): Path<i64>, headers: HeaderMap
     match app.db(|conn| load_preset(conn, id, owner)) {
         Ok(Some(preset)) => Json(preset).into_response(),
         Ok(None) => json_err(StatusCode::NOT_FOUND, "missing"),
+        Err(err) => server_err(err),
+    }
+}
+
+async fn api_preset_cover(State(app): State<App>, Path(id): Path<i64>, headers: HeaderMap) -> Response {
+    let owner = session_user(&app, &headers).map(|user| user.id);
+    match app.db(|conn| load_cover(conn, id, owner)) {
+        Ok(Some(cover)) => ([
+            (header::CONTENT_TYPE, "image/jpeg"),
+            (header::CACHE_CONTROL, "private, no-store"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ], cover).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
         Err(err) => server_err(err),
     }
 }
@@ -1171,6 +1189,7 @@ fn open_db(path: &str) -> Result<Connection, String> {
             is_public INTEGER NOT NULL DEFAULT 1,
             js TEXT NOT NULL,
             artwork TEXT,
+            cover_jpeg BLOB,
             created_at INTEGER NOT NULL,
             updated_at INTEGER NOT NULL
         );
@@ -1180,7 +1199,7 @@ fn open_db(path: &str) -> Result<Connection, String> {
     )
     .map_err(|e| e.to_string())?;
     conn.execute_batch(MIGRATIONS_TABLE).map_err(|e| e.to_string())?;
-    migrate_preset_scripts(&mut conn).map_err(|e| format!("preset migration: {e}"))?;
+    migrate_presets(&mut conn).map_err(|e| format!("preset migration: {e}"))?;
     let owner_migrated: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM app_migrations WHERE name = ?1)", [OWNER_MIGRATION], |row| row.get(0),
     ).map_err(|e| e.to_string())?;
@@ -1190,7 +1209,7 @@ fn open_db(path: &str) -> Result<Connection, String> {
     Ok(conn)
 }
 
-fn migrate_preset_scripts(conn: &mut Connection) -> rusqlite::Result<()> {
+fn migrate_presets(conn: &mut Connection) -> rusqlite::Result<()> {
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let legacy: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM pragma_table_info('presets') WHERE name = 'payload')",
@@ -1221,6 +1240,14 @@ fn migrate_preset_scripts(conn: &mut Connection) -> rusqlite::Result<()> {
             let Some(after) = id.checked_add(1) else { break };
             next = after;
         }
+    }
+    let has_cover: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('presets') WHERE name = 'cover_jpeg')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_cover {
+        tx.execute_batch("ALTER TABLE presets ADD COLUMN cover_jpeg BLOB;")?;
     }
     tx.commit()
 }
@@ -1338,12 +1365,12 @@ fn list_public(conn: &Connection, host: &str, q: &str, limit: i64) -> rusqlite::
     let like = if q.is_empty() { String::new() } else { like_contains(&q.to_lowercase()) };
     let mut stmt = conn.prepare_cached(
         "SELECT p.id, p.host, p.name, p.description, p.is_public,
-                p.artwork
+                CASE WHEN p.cover_jpeg IS NULL THEN p.artwork ELSE '/api/presets/' || p.id || '/cover' END
          FROM presets p
          WHERE p.is_public = 1
            AND (?1 = '*' OR p.host = ?1 OR p.host = '*')
            AND (?2 = '' OR unicode_lower(p.name) LIKE ?2 ESCAPE '\\' OR unicode_lower(p.description) LIKE ?2 ESCAPE '\\')
-         ORDER BY (p.user_id IS NOT NULL AND p.artwork IS NULL), p.id LIMIT ?3",
+         ORDER BY (p.user_id IS NOT NULL AND p.artwork IS NULL AND p.cover_jpeg IS NULL), p.id LIMIT ?3",
     )?;
     let rows = stmt.query_map(params![host, like, limit], map_card)?;
     rows.collect()
@@ -1352,7 +1379,7 @@ fn list_public(conn: &Connection, host: &str, q: &str, limit: i64) -> rusqlite::
 fn list_mine(conn: &Connection, user_id: i64) -> rusqlite::Result<Vec<Card>> {
     let mut stmt = conn.prepare_cached(
         "SELECT p.id, p.host, p.name, p.description, p.is_public,
-                p.artwork
+                CASE WHEN p.cover_jpeg IS NULL THEN p.artwork ELSE '/api/presets/' || p.id || '/cover' END
          FROM presets p
          WHERE p.user_id = ?1 ORDER BY p.updated_at DESC, p.id DESC",
     )?;
@@ -1374,7 +1401,8 @@ fn map_card(row: &rusqlite::Row<'_>) -> rusqlite::Result<Card> {
 fn load_preset(conn: &Connection, id: i64, owner: Option<i64>) -> rusqlite::Result<Option<PresetOut>> {
     let row = conn
         .query_row(
-            "SELECT p.host, p.name, p.description, p.is_public, p.js, p.user_id, p.artwork
+            "SELECT p.host, p.name, p.description, p.is_public, p.js, p.user_id,
+                    CASE WHEN p.cover_jpeg IS NULL THEN p.artwork ELSE '/api/presets/' || p.id || '/cover' END
              FROM presets p WHERE p.id = ?1",
             params![id],
             |row| {
@@ -1407,6 +1435,33 @@ fn load_preset(conn: &Connection, id: i64, owner: Option<i64>) -> rusqlite::Resu
     }))
 }
 
+fn load_cover(conn: &Connection, id: i64, owner: Option<i64>) -> rusqlite::Result<Option<Vec<u8>>> {
+    conn.query_row(
+        "SELECT cover_jpeg FROM presets
+         WHERE id = ?1 AND cover_jpeg IS NOT NULL AND (is_public = 1 OR user_id = ?2)",
+        params![id, owner],
+        |row| row.get(0),
+    ).optional()
+}
+
+fn preset_cover(conn: &Connection, owner: Option<i64>, input: &PresetIn) -> Result<Option<Vec<u8>>, String> {
+    match (&input.cover_jpeg, input.cover_from) {
+        (Some(encoded), None) => {
+            if encoded.len() > MAX_COVER.div_ceil(3) * 4 {
+                return Err("cover".to_string());
+            }
+            let bytes = STANDARD.decode(encoded).map_err(|_| "cover".to_string())?;
+            if bytes.len() > MAX_COVER || !bytes.starts_with(&[0xff, 0xd8, 0xff]) || !bytes.ends_with(&[0xff, 0xd9]) {
+                return Err("cover".to_string());
+            }
+            Ok(Some(bytes))
+        }
+        (None, Some(id)) => load_cover(conn, id, owner).map_err(|error| error.to_string()),
+        (None, None) => Ok(None),
+        (Some(_), Some(_)) => Err("cover".to_string()),
+    }
+}
+
 fn insert_preset(conn: &Connection, db_path: &str, user_id: Option<i64>, input: &PresetIn) -> Result<i64, String> {
     validate_preset(input)?;
     if db_bytes(db_path) > MAX_DB {
@@ -1420,10 +1475,11 @@ fn insert_preset(conn: &Connection, db_path: &str, user_id: Option<i64>, input: 
             return Err("preset limit".to_string());
         }
     }
+    let cover = preset_cover(conn, user_id, input)?;
     let now = now();
     conn.execute(
-        "INSERT INTO presets (user_id, host, name, description, is_public, js, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
-        params![user_id, input.host.trim(), input.name.trim(), clip(&input.description, 280), input.public as i64, input.js, now],
+        "INSERT INTO presets (user_id, host, name, description, is_public, js, created_at, updated_at, cover_jpeg) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8)",
+        params![user_id, input.host.trim(), input.name.trim(), clip(&input.description, 280), input.public as i64, input.js, now, cover],
     )
     .map_err(|e| e.to_string())?;
     Ok(conn.last_insert_rowid())
@@ -1434,10 +1490,11 @@ fn update_preset(conn: &Connection, db_path: &str, user_id: i64, id: i64, input:
     if db_bytes(db_path) > MAX_DB {
         return Err("storage is full".to_string());
     }
+    let cover = preset_cover(conn, Some(user_id), input)?;
     let changed = conn
         .execute(
-            "UPDATE presets SET host=?1, name=?2, description=?3, is_public=?4, js=?5, updated_at=?6 WHERE id=?7 AND user_id=?8",
-            params![input.host.trim(), input.name.trim(), clip(&input.description, 280), input.public as i64, input.js, now(), id, user_id],
+            "UPDATE presets SET host=?1, name=?2, description=?3, is_public=?4, js=?5, updated_at=?6, cover_jpeg=COALESCE(?9, cover_jpeg) WHERE id=?7 AND user_id=?8",
+            params![input.host.trim(), input.name.trim(), clip(&input.description, 280), input.public as i64, input.js, now(), id, user_id, cover],
         )
         .map_err(|e| e.to_string())?;
     if changed == 0 {
