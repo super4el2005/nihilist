@@ -106,7 +106,7 @@ textarea { font: inherit; color: inherit; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-top: 9px; }
 main { flex: 1; display: flex; flex-direction: column; }
 .mine { flex: 1; display: flex; flex-direction: column; }
-.dev-toggle, #dev-network label { display: flex; align-items: center; gap: 5px; font-weight: 750; }
+.dev-toggle { display: flex; align-items: center; gap: 5px; font-weight: 750; }
 .dev-toggle { min-height: 34px; padding: 0 2px; background: transparent; font-size: 13px; }
 .dev-track { position: relative; width: 30px; height: 16px; background: var(--muted); transform: skewX(-12deg); }
 .dev-track::after { content: ""; position: absolute; inset: 3px auto 3px 3px; width: 10px; background: var(--bg); transition: transform .15s ease; }
@@ -114,7 +114,7 @@ main { flex: 1; display: flex; flex-direction: column; }
 .dev-toggle[aria-checked=true] .dev-track::after { transform: translateX(14px); background: var(--accent-fg); }
 input[type=checkbox] { accent-color: var(--accent); }
 #dev-workspace h1 { margin: 22px 0 4px; font-size: 24px; }
-#dev-target, #dev-filename, #dev-count { color: var(--muted); overflow-wrap: anywhere; }
+#dev-target, #dev-filename { color: var(--muted); overflow-wrap: anywhere; }
 #dev-target { margin: 0 0 14px; }
 .dev-actions { margin-top: 0; }
 #dev-form { display: grid; gap: 12px; margin: 18px 0; }
@@ -131,7 +131,6 @@ input[type=checkbox] { accent-color: var(--accent); }
 #dev-name-limit { display: block; margin-top: 4px; color: var(--muted); font-weight: 400; }
 #dev-cover { display: block; width: 100%; max-height: 160px; margin-top: 8px; object-fit: cover; background: var(--panel); }
 .dev-cover .row { margin-top: 0; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
-#dev-network { border-top: 3px solid var(--accent); padding-top: 12px; }
 #code { background: transparent; }
 .market-track {
   position: relative;

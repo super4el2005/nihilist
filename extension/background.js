@@ -1,5 +1,3 @@
-importScripts("traffic-store.js", "traffic.js");
-
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message?.op !== "run-preset-script" || sender.id !== chrome.runtime.id ||
       sender.frameId !== 0 || !sender.documentId || !sender.tab?.id ||
@@ -62,7 +60,6 @@ async function stopDev(reload = false) {
   const previous = dev;
   dev = undefined;
   pendingFile = undefined;
-  if (previous && isRecording(previous.tabId)) await stopTraffic();
   await chrome.storage.session.remove("devSession");
   await closeWatcher();
   if (reload && previous?.file) {
@@ -78,7 +75,7 @@ async function verifyTarget(session) {
 }
 
 async function attachDev(tabId) {
-  const { devMode } = await chrome.storage.local.get(["devMode", "devAutoTraffic"]);
+  const { devMode } = await chrome.storage.local.get(["devMode"]);
   if (!devMode) throw new Error("targetClosed");
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   const origin = originOf(tab?.pendingUrl || tab?.url);
@@ -90,7 +87,7 @@ async function attachDev(tabId) {
 }
 
 async function devState() {
-  return { file: dev.file?.name, error: dev.error, ...await trafficState(dev.tabId) };
+  return { file: dev.file?.name, error: dev.error };
 }
 
 async function updateSource(message) {
@@ -133,17 +130,6 @@ async function handleDev(message) {
       await openOffscreen();
       pendingFile = { token: message.token, name: message.name };
       return;
-    case "dev-record":
-      if (isRecording(dev.tabId)) await stopTraffic();
-      else {
-        const tab = await verifyTarget(dev);
-        await startTraffic(tab.id, tab.url, (error) => notifyDev("error", error));
-      }
-      return devState();
-    case "dev-export":
-      if (isRecording(dev.tabId)) throw new Error("stopBeforeExport");
-      await openOffscreen();
-      return chrome.runtime.sendMessage({ op: "traffic-export" });
     case "dev-code": {
       if (!dev.file) throw new Error("targetClosed");
       const result = await chrome.runtime.sendMessage({ op: "dev-read-file", token: dev.file.token });
@@ -158,7 +144,7 @@ async function openOffscreen() {
   await chrome.offscreen.createDocument({
     url: "dev-watch.html",
     reasons: ["BLOBS"],
-    justification: "Read the selected JavaScript File and create the local traffic export Blob."
+    justification: "Read and watch the selected local JavaScript File."
   });
 }
 

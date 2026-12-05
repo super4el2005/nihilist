@@ -21,7 +21,6 @@
     "storage",
     "offscreen",
     "tabs",
-    "debugger",
     "userScripts"
   ],
   "host_permissions": [

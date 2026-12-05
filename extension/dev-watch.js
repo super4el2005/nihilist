@@ -62,13 +62,3 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   );
   return true;
 });
-
-chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  if (message?.op !== "traffic-export" || sender.id !== chrome.runtime.id || sender.tab) return false;
-  buildTrafficExport().then((blob) => {
-    const url = URL.createObjectURL(blob);
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-    respond({ url });
-  }, (error) => respond({ error: error.message }));
-  return true;
-});
