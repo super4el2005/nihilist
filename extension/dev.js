@@ -11,6 +11,7 @@ const DEV_LABELS = {
     coverSize: "Пресет со снимком превышает 256 КБ. Уберите снимок или сократите JS-файл.",
     invalidFile: "Выберите файл .js размером до 256 КБ.",
     invalidName: "Введите название пресета.",
+    nameLimit: "До 24 символов", nameTooLong: "Название пресета должно быть не длиннее 24 символов.",
     targetClosed: "Целевая вкладка закрыта или открыла другой сайт."
   },
   en: {
@@ -25,6 +26,7 @@ const DEV_LABELS = {
     coverSize: "The preset with its screenshot exceeds 256 KB. Remove the screenshot or shorten the JS file.",
     invalidFile: "Choose a .js file up to 256 KB.",
     invalidName: "Enter a preset name.",
+    nameLimit: "Up to 24 characters", nameTooLong: "The preset name must be 24 characters or fewer.",
     targetClosed: "The target tab closed or navigated to a different site."
   }
 };
@@ -151,6 +153,7 @@ If an important part of the interface is blocked, name the affected section and 
 Once the capture is verified, link to nihilist-traffic.json and ask: “Traffic captured. What would you like to change or redesign?” Keep the test session open and wait for the next request.`
 };
 
+const MAX_PRESET_NAME = 24;
 const devText = (key) => DEV_LABELS[lang][key];
 let devMode = false;
 let devTab;
@@ -171,6 +174,7 @@ function paintDev() {
   $("dev-filename").textContent = devState.file || "";
   $("dev-filename").hidden = !devState.file;
   $("dev-name-label").textContent = devText("name");
+  $("dev-name-limit").textContent = devText("nameLimit");
   $("dev-description-label").textContent = devText("description");
   $("dev-public-label").textContent = devText("public");
   $("dev-save").textContent = text("save");
@@ -201,7 +205,7 @@ function devError(error) {
 
 function setDevState(next) {
   if (next.file && next.file !== devState.file && !$("dev-name").value) {
-    $("dev-name").value = next.file.replace(/\.js$/i, "").slice(0, 80);
+    $("dev-name").value = Array.from(next.file.replace(/\.js$/i, "")).slice(0, MAX_PRESET_NAME).join("");
   }
   devState = next;
   paintDev();
@@ -381,6 +385,10 @@ $("dev-form").onsubmit = (event) => {
     const name = $("dev-name").value.trim();
     if (!name) {
       devError(new Error("invalidName"));
+      return;
+    }
+    if (Array.from(name).length > MAX_PRESET_NAME) {
+      devError(new Error("nameTooLong"));
       return;
     }
     const host = devTab.host;

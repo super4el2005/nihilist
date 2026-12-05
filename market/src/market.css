@@ -83,6 +83,7 @@ button { cursor: pointer; }
 }
 .hero { display: flex; }
 .hero-track {
+  position: relative;
   flex: 1;
   display: grid;
   min-width: calc(var(--count) * 186px + (var(--count) - 1) * 8px);
@@ -91,13 +92,10 @@ button { cursor: pointer; }
   overflow: clip;
 }
 .hero:focus-visible, .strip:focus-visible { outline-offset: -2px; }
-.shot, .tile { display: block; position: relative; min-width: 0; overflow: hidden; background: #191919; color: white; transform: skewX(var(--card-skew, -14deg)) scaleX(var(--card-width, 1)); transition: transform .24s cubic-bezier(.2, .75, .3, 1); }
+.shot, .tile { display: block; position: relative; min-width: 0; overflow: hidden; background: #191919; color: white; transform: skewX(var(--card-skew, -14deg)); translate: 0 0; interpolate-size: allow-keywords; transition: translate .24s cubic-bezier(.2, .75, .3, 1), width .24s cubic-bezier(.2, .75, .3, 1); }
 .hero-track.featured { grid-template-columns: minmax(186px, 19fr) minmax(186px, 32fr) minmax(186px, 18fr) repeat(2, minmax(186px, 16fr)); }
-.shot:first-child, .tile:first-child { transform-origin: left center; }
-.shot:last-child:not(:only-child), .tile:last-child:not(:only-child) { transform-origin: right center; }
-@media (hover: hover) and (pointer: fine) {
-  .shot:hover, .tile:hover { --card-width: 1.13; z-index: 2; }
-}
+.shot[data-expanded], .tile[data-expanded] { z-index: 2; width: var(--card-expanded-width); translate: var(--card-shift, 0px) 0; }
+.tile[data-expanded] { flex-basis: auto; margin-inline-end: var(--card-overhang, 0px); }
 .screen, .tile > img { position: absolute; inset: 0; }
 .screen { background: linear-gradient(150deg, #292b2e, #111); }
 .screen img, .tile > img { width: 100%; height: 100%; object-fit: cover; transform: skewX(14deg) scale(1.35); transition: transform .25s ease; }
@@ -105,20 +103,18 @@ button { cursor: pointer; }
 .screen img.portrait { object-fit: fill; transform: scale(1.015); }
 .shot:hover img.portrait { transform: scale(1.045); }
 .shot:focus-visible, .tile:focus-visible { outline-offset: -4px; outline-color: white; z-index: 1; }
-.shot-cap, .tile-cap { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: absolute; inset: auto 0 0; background: #101010; padding: 0 .85vw; font-weight: 900; }
-.shot-cap { min-height: clamp(48px, 4.85vw, 84px); font-size: clamp(16px, 2.18vw, 38px); line-height: 1; }
+.shot-cap, .tile-cap { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: absolute; inset: auto 0 0; background: #101010; padding: 0 .85vw; font-weight: 900; font-size: clamp(15px, 1.35vw, 24px); line-height: 1; }
+.shot-cap { min-height: clamp(48px, 4.85vw, 84px); }
 .shot:nth-child(2) .shot-cap { padding-inline: 1.4vw; }
 .shot:first-child .shot-cap { padding-left: 5.2vw; }
-.featured .shot:is(:first-child,:last-child) .shot-cap { font-size: clamp(14px, 1.55vw, 27px); }
-.featured .shot:first-child .shot-cap { gap: 5px; font-size: clamp(13px, 1.42vw, 25px); }
 .shot:last-child .shot-cap { padding-right: 1.4vw; }
-.shot-cap b, .tile-cap b { overflow-wrap: anywhere; min-width: 0; }
+.shot-cap b, .tile-cap b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .shot-cap em, .tile-cap em { flex: none; display: grid; place-items: center; min-width: 30px; min-height: clamp(24px, 2.8vw, 48px); padding: 0 .65vw; background: var(--accent); color: var(--accent-fg); font-style: normal; font-size: .73em; }
 .strip-wrap { display: flex; align-items: center; gap: 8px; padding: 1.8vw 8px 1vw; }
-.strip { display: flex; gap: 8px; flex: 1; padding-inline: 14px; scroll-snap-type: x proximity; }
+.strip { position: relative; display: flex; gap: 8px; flex: 1; padding-inline: 14px; scroll-snap-type: x proximity; }
 .strip-wrap button { padding: 0; width: 22px; background: transparent; border: 0; font-size: clamp(28px, 3.2vw, 48px); line-height: 1; }
 .tile { flex: 0 0 max(145px, calc((100% - 24px) / 4)); height: clamp(58px, 5.5vw, 100px); scroll-snap-align: start; }
-.tile-cap { background: linear-gradient(90deg, #101010 62%, transparent 62%); min-height: 43%; font-size: clamp(13px, 1.4vw, 22px); }
+.tile-cap { background: linear-gradient(90deg, #101010 62%, transparent 62%); min-height: 43%; }
 .tile-cap em { min-height: 26px; }
 .shot:nth-child(even) em, .tile:nth-child(odd) em { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 7px) 100%, 0 100%); }
 .empty { padding: 28px; }

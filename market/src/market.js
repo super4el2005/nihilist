@@ -52,6 +52,46 @@
     if (card.left < viewport.left) row.scrollLeft -= viewport.left - card.left + 8;
   }
 
+  function expandCard(card) {
+    if (card.hasAttribute("data-expanded")) return;
+    const caption = card.querySelector("b");
+    const width = card.offsetWidth;
+    const row = card.offsetParent;
+    const viewport = card.closest(".hero, .strip");
+    if (!caption || !width || !row || !viewport) return;
+    const rect = viewport.getBoundingClientRect();
+    const skew = Math.abs(Number.parseFloat(getComputedStyle(card).getPropertyValue("--card-skew")) || 14);
+    const inset = Math.min(20, Math.ceil(card.offsetHeight * Math.tan(skew * Math.PI / 180) / 2));
+    const maxWidth = Math.max(width, rect.width - 2 * inset);
+    const expanded = Math.min(maxWidth, Math.ceil(Math.max(width * 1.13, width + caption.scrollWidth - caption.clientWidth + 3)));
+    const left = row.getBoundingClientRect().left + card.offsetLeft - row.scrollLeft;
+    const preferred = left - (expanded - width) / 2;
+    const start = Math.min(Math.max(preferred, rect.left + inset), rect.right - inset - expanded);
+    card.style.setProperty("--card-expanded-width", expanded + "px");
+    card.style.setProperty("--card-overhang", (width - expanded) + "px");
+    card.style.setProperty("--card-shift", (start - left) + "px");
+    card.setAttribute("data-expanded", "");
+  }
+
+  function collapseCard(card) {
+    if (!card.matches(":hover, :focus-visible")) card.removeAttribute("data-expanded");
+  }
+
+  document.addEventListener("pointerover", (event) => {
+    const card = event.target.closest(".shot, .tile");
+    if (card && event.pointerType !== "touch" && !card.contains(event.relatedTarget)) expandCard(card);
+  });
+  document.addEventListener("pointerout", (event) => {
+    const card = event.target.closest(".shot, .tile");
+    if (card && !card.contains(event.relatedTarget)) collapseCard(card);
+  });
+  document.addEventListener("focusin", (event) => {
+    if (event.target.matches(".shot:focus-visible, .tile:focus-visible")) expandCard(event.target);
+  });
+  document.addEventListener("focusout", (event) => {
+    if (event.target.matches(".shot, .tile")) queueMicrotask(() => collapseCard(event.target));
+  });
+
   async function go(url, { push = true, body } = {}) {
     const id = ++navigation;
     closeSuggestions();

@@ -30,6 +30,7 @@ use tower_http::timeout::TimeoutLayer;
 const MAX_PAYLOAD: usize = 256 * 1024;
 const MAX_COVER: usize = 36 * 1024;
 const MAX_PRESETS: i64 = 50;
+const MAX_PRESET_NAME: usize = 24;
 const MAX_DB: u64 = 6 * 1024 * 1024 * 1024;
 const PAGE_CACHE: usize = 32;
 
@@ -893,11 +894,11 @@ fn render_catalog(lang: &str, q: &str, platform: &str, cards: &[Card]) -> String
         let id = card.id;
         if i < 5 {
             hero.push_str(&format!(
-                r#"<a class="shot" href="/{lang}/preset/{id}" data-spa><span class="screen">{art}</span><span class="shot-cap"><b>{name}</b><em aria-hidden="true">→</em></span></a>"#
+                r#"<a class="shot" href="/{lang}/preset/{id}" title="{name}" data-spa><span class="screen">{art}</span><span class="shot-cap"><b>{name}</b><em aria-hidden="true">→</em></span></a>"#
             ));
         } else {
             strip.push_str(&format!(
-                r#"<a class="tile" href="/{lang}/preset/{id}" data-spa>{art}<span class="tile-cap"><b>{name}</b><em aria-hidden="true">→</em></span></a>"#
+                r#"<a class="tile" href="/{lang}/preset/{id}" title="{name}" data-spa>{art}<span class="tile-cap"><b>{name}</b><em aria-hidden="true">→</em></span></a>"#
             ));
         }
     }
@@ -1514,7 +1515,7 @@ fn delete_owned(conn: &Connection, user_id: i64, id: i64) -> Result<(), String> 
 fn validate_preset(input: &PresetIn) -> Result<(), String> {
     let name = input.name.trim();
     let host = input.host.trim();
-    if name.is_empty() || name.chars().count() > 80 {
+    if name.is_empty() || name.chars().count() > MAX_PRESET_NAME {
         return Err("name".to_string());
     }
     if host.is_empty() || host.len() > 200 || !host.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'*' | b':')) {

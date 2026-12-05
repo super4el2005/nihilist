@@ -128,6 +128,7 @@ input[type=checkbox] { accent-color: var(--accent); }
   border: 1px solid var(--muted);
 }
 #dev-form textarea { min-height: 54px; resize: vertical; }
+#dev-name-limit { display: block; margin-top: 4px; color: var(--muted); font-weight: 400; }
 #dev-cover { display: block; width: 100%; max-height: 160px; margin-top: 8px; object-fit: cover; background: var(--panel); }
 .dev-cover .row { margin-top: 0; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
 #dev-network { border-top: 3px solid var(--accent); padding-top: 12px; }
