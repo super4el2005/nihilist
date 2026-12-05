@@ -2,8 +2,8 @@ const DEV_LABELS = {
   ru: {
     title: "Режим разработчика", file: "Выбрать JS-файл",
     name: "Название пресета", description: "Описание", public: "Опубликовать в маркете",
-    auto: "Автосбор трафика", record: "Записать трафик", stop: "Остановить запись",
-    export: "Скачать JSON", count: "Запросов в журнале", limit: "последние 500",
+    record: "Записать трафик", stop: "Остановить запись",
+    export: "Скачать JSON", count: "Ресурсов в журнале", stopBeforeExport: "Остановите запись перед выгрузкой.",
     updated: "JS-файл применён.", enable: "Включите «Разрешить пользовательские скрипты» в настройках расширения Chrome.",
     invalidFile: "Выберите файл .js размером до 256 КБ.",
     invalidName: "Введите название пресета.",
@@ -12,8 +12,8 @@ const DEV_LABELS = {
   en: {
     title: "Developer mode", file: "Choose JS file",
     name: "Preset name", description: "Description", public: "Publish to Marketplace",
-    auto: "Automatically collect traffic", record: "Record traffic", stop: "Stop recording",
-    export: "Download JSON", count: "Requests in log", limit: "latest 500",
+    record: "Record traffic", stop: "Stop recording",
+    export: "Download JSON", count: "Resources in log", stopBeforeExport: "Stop recording before exporting.",
     updated: "JS file applied.", enable: "Turn on Allow User Scripts in the Chrome extension settings.",
     invalidFile: "Choose a .js file up to 256 KB.",
     invalidName: "Enter a preset name.",
@@ -40,16 +40,13 @@ function paintDev() {
   $("dev-name-label").textContent = devText("name");
   $("dev-description-label").textContent = devText("description");
   $("dev-public-label").textContent = devText("public");
-  $("dev-auto-label").textContent = devText("auto");
-  $("dev-auto").checked = Boolean(devState.auto);
   $("dev-save").textContent = text("save");
   $("dev-record").textContent = devText(devState.recording ? "stop" : "record");
   $("dev-export").textContent = devText("export");
-  $("dev-count").textContent = devText("count") + ": " + (devState.count || 0) +
-    (devState.count === 500 ? " (" + devText("limit") + ")" : "");
-  for (const id of ["dev-file", "dev-save", "dev-auto", "dev-record", "dev-export"]) {
+  $("dev-count").textContent = devText("count") + ": " + (devState.count || 0);
+  for (const id of ["dev-file", "dev-save", "dev-record", "dev-export"]) {
     $(id).disabled = !devTab || $(id).getAttribute("aria-busy") === "true" ||
-      (id === "dev-save" && !devState.file) || (id === "dev-export" && !devState.count);
+      (id === "dev-save" && !devState.file) || (id === "dev-export" && (!devState.hasLog || devState.recording));
   }
 }
 
@@ -208,30 +205,19 @@ $("dev-form").onsubmit = (event) => {
   }).finally(paintDev);
 };
 
-$("dev-record").onclick = async () => {
+$("dev-record").onclick = () => runAction($("dev-record"), null, async () => {
   try {
     setDevState(await devRequest("dev-record"));
   } catch (error) {
     devError(error);
   }
-};
-
-$("dev-auto").onchange = async () => {
-  try {
-    setDevState(await devRequest("dev-auto", { enabled: $("dev-auto").checked }));
-  } catch (error) {
-    paintDev();
-    devError(error);
-  }
-};
+}).finally(paintDev);
 
 $("dev-export").onclick = () => runAction($("dev-export"), null, async () => {
-  const requests = await devRequest("dev-export");
-  const json = JSON.stringify({ host: devTab.host, requests }, null, 2);
-  const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+  const exportResult = await devRequest("dev-export");
+  if (!exportResult?.url) throw new Error(exportResult?.error || text("actionError"));
   const link = document.createElement("a");
-  link.href = url;
+  link.href = exportResult.url;
   link.download = "nihilist-traffic.json";
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }).finally(paintDev);

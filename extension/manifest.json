@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NIHILIST",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Apply website presets and develop your own from a local JavaScript file.",
   "icons": {
     "16": "icons/nihilist-16.png",
@@ -21,7 +21,7 @@
     "storage",
     "offscreen",
     "tabs",
-    "webRequest",
+    "debugger",
     "userScripts"
   ],
   "host_permissions": [

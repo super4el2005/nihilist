@@ -1,3 +1,5 @@
+importScripts("traffic-store.js", "traffic.js");
+
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message?.op !== "run-preset-script" || sender.id !== chrome.runtime.id ||
       sender.frameId !== 0 || !sender.documentId || !sender.tab?.id ||
@@ -23,16 +25,10 @@ async function runStoredScript(id, sender) {
 
 const popupUrl = chrome.runtime.getURL("extension.html");
 const watchUrl = chrome.runtime.getURL("dev-watch.html");
-const trafficLimit = 500;
 let dev;
-let traffic;
-let journalTimer;
 let pendingFile;
 let commands = Promise.resolve();
-const restoreDev = chrome.storage.session.get(["devSession", "devTraffic"]).then((stored) => {
-  dev = stored.devSession;
-  traffic = new Map(stored.devTraffic);
-});
+const restoreDev = chrome.storage.session.get("devSession").then(({ devSession }) => { dev = devSession; });
 
 function originOf(url) {
   try {
@@ -66,10 +62,8 @@ async function stopDev(reload = false) {
   const previous = dev;
   dev = undefined;
   pendingFile = undefined;
-  traffic.clear();
-  clearTimeout(journalTimer);
-  journalTimer = undefined;
-  await chrome.storage.session.remove(["devSession", "devTraffic"]);
+  if (previous && isRecording(previous.tabId)) await stopTraffic();
+  await chrome.storage.session.remove("devSession");
   await closeWatcher();
   if (reload && previous?.file) {
     const tab = await chrome.tabs.get(previous.tabId).catch(() => null);
@@ -84,19 +78,19 @@ async function verifyTarget(session) {
 }
 
 async function attachDev(tabId) {
-  const { devMode, devAutoTraffic } = await chrome.storage.local.get(["devMode", "devAutoTraffic"]);
+  const { devMode } = await chrome.storage.local.get(["devMode", "devAutoTraffic"]);
   if (!devMode) throw new Error("targetClosed");
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   const origin = originOf(tab?.pendingUrl || tab?.url);
   if (!origin) throw new Error("previewError");
   if (dev?.tabId === tabId && dev.origin === origin) return;
   await stopDev(true);
-  dev = { tabId, origin, recording: Boolean(devAutoTraffic), auto: Boolean(devAutoTraffic) };
+  dev = { tabId, origin };
   await persistDev();
 }
 
-function devState() {
-  return { file: dev.file?.name, recording: dev.recording, auto: dev.auto, count: traffic.size, error: dev.error };
+async function devState() {
+  return { file: dev.file?.name, error: dev.error, ...await trafficState(dev.tabId) };
 }
 
 async function updateSource(message) {
@@ -136,25 +130,20 @@ async function handleDev(message) {
       return devState();
     case "dev-file":
       await verifyTarget(dev);
-      if (!await chrome.offscreen.hasDocument()) {
-        await chrome.offscreen.createDocument({
-          url: "dev-watch.html",
-          reasons: ["BLOBS"],
-          justification: "Read the selected JavaScript file as a File while the popup is closed."
-        });
-      }
+      await openOffscreen();
       pendingFile = { token: message.token, name: message.name };
       return;
-    case "dev-auto":
-      await chrome.storage.local.set({ devAutoTraffic: message.enabled });
-      dev.auto = message.enabled;
-      dev.recording = message.enabled;
-      break;
     case "dev-record":
-      dev.recording = !dev.recording;
-      break;
+      if (isRecording(dev.tabId)) await stopTraffic();
+      else {
+        const tab = await verifyTarget(dev);
+        await startTraffic(tab.id, tab.url, (error) => notifyDev("error", error));
+      }
+      return devState();
     case "dev-export":
-      return [...traffic.values()];
+      if (isRecording(dev.tabId)) throw new Error("stopBeforeExport");
+      await openOffscreen();
+      return chrome.runtime.sendMessage({ op: "traffic-export" });
     case "dev-code": {
       if (!dev.file) throw new Error("targetClosed");
       const result = await chrome.runtime.sendMessage({ op: "dev-read-file", token: dev.file.token });
@@ -162,8 +151,15 @@ async function handleDev(message) {
       return result.code;
     }
   }
-  await persistDev();
-  return devState();
+}
+
+async function openOffscreen() {
+  if (await chrome.offscreen.hasDocument()) return;
+  await chrome.offscreen.createDocument({
+    url: "dev-watch.html",
+    reasons: ["BLOBS"],
+    justification: "Read the selected JavaScript File and create the local traffic export Blob."
+  });
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
@@ -214,44 +210,3 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
     if (dev?.tabId === tabId && originOf(change.url) !== dev.origin) return stopDev();
   }).catch(() => {});
 });
-
-function saveTraffic() {
-  if (journalTimer) return;
-  journalTimer = setTimeout(() => {
-    journalTimer = undefined;
-    void chrome.storage.session.set({ devTraffic: [...traffic] }).catch(() => {});
-  }, 500);
-}
-
-function startTraffic(details) {
-  void restoreDev.then(() => {
-    if (!dev?.recording || dev.tabId !== details.tabId) return;
-    const url = new URL(details.url);
-    if (details.type === "main_frame" && url.origin !== dev.origin) return;
-    traffic.delete(details.requestId);
-    traffic.set(details.requestId, {
-      url: (url.origin + url.pathname).slice(0, 2048),
-      method: details.method,
-      type: details.type,
-      startedAt: new Date(details.timeStamp).toISOString()
-    });
-    if (traffic.size > trafficLimit) traffic.delete(traffic.keys().next().value);
-    saveTraffic();
-  });
-}
-
-function finishTraffic(details) {
-  void restoreDev.then(() => {
-    const entry = dev?.tabId === details.tabId && traffic.get(details.requestId);
-    if (!entry) return;
-    entry.durationMs = Math.round(details.timeStamp - Date.parse(entry.startedAt));
-    if (details.error) entry.error = details.error;
-    else entry.status = details.statusCode;
-    saveTraffic();
-  });
-}
-
-const trafficFilter = { urls: ["http://*/*", "https://*/*"] };
-chrome.webRequest.onBeforeRequest.addListener(startTraffic, trafficFilter);
-chrome.webRequest.onCompleted.addListener(finishTraffic, trafficFilter);
-chrome.webRequest.onErrorOccurred.addListener(finishTraffic, trafficFilter);
