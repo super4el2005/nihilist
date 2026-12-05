@@ -32,7 +32,7 @@ const DEV_PROMPT = {
   ru: (site) => `Ты разрабатываешь локальный пресет для NIHILIST — расширения Chromium, которое меняет интерфейс сайта в уже открытой вкладке.
 
 Сайт: ${site}
-Рабочая папка — уже открытая у пользователя папка проекта. Следуй её AGENTS.md. Работай в два этапа: сначала сбор исходного трафика, потом разработка по запросу пользователя.
+Рабочая папка — уже открытая у пользователя папка проекта. Следуй её AGENTS.md. Работай в два этапа: сначала сбор исходного трафика, потом разработка по запросу пользователя. Отвечай коротко и только по факту. Сообщай результат, реальные блокеры и конкретный вопрос, если без ответа нельзя продолжить. Пропускай вступления, пересказ задачи и рутинные отчёты. Не выдавай предположения за факты.
 
 1. Начни сразу со сбора, не спрашивай заранее, что менять. Если адрес указан, открой главную страницу или маршрут, который указал пользователь. Запроси адрес только если его нет. Если в папке уже есть nihilist-traffic.json или сохранённые ресурсы, сначала проверь, что они относятся к этому сайту и покрывают стартовый экран. Если данных не хватает, напиши в этой папке самостоятельный скрипт сбора трафика на Playwright + Chromium (например, collect-traffic.mjs) и запусти его из терминала. Используй отдельный headless-контекст Chromium. Воспроизведи нужный сценарий программно с помощью Playwright: переходы, ожидание нужных элементов и разрешённые пользовательские действия. Не бери управление компьютером, не открывай интерактивный браузер и не прокликивай сайт вручную. Если сценарий требует входа и пользователь не предоставил разрешённую тестовую сессию или запись, сообщи, каких данных не хватает.
 
@@ -46,7 +46,7 @@ const DEV_PROMPT = {
   en: (site) => `You are building a local preset for NIHILIST, a Chromium extension that changes a website's interface in an open tab.
 
 Site: ${site}
-Work in the project folder the user already has open and follow its AGENTS.md. Work in two stages: capture the original traffic first, then develop the preset from the user's brief.
+Work in the project folder the user already has open and follow its AGENTS.md. Work in two stages: capture the original traffic first, then develop the preset from the user's brief. Keep replies brief and factual. Report the result, real blockers, and a specific question only when the answer is necessary to proceed. Skip introductions, restating the task, and routine progress narration. Keep assumptions distinct from verified facts.
 
 1. Start with the capture immediately. Leave design questions for later. If a site is specified, use its home page or the route the user provided. Ask for the site only if it is missing. If the folder already contains nihilist-traffic.json or saved resources, first check that they belong to the same site and cover the starting page. If anything is missing, write a standalone Playwright + Chromium collector in the same folder (for example, collect-traffic.mjs) and run it from the terminal. Use an isolated headless Chromium context. Reproduce the flow programmatically with Playwright navigation, locator waits, and authorized user actions. Do not take control of the computer, open an interactive browser, or click through the site manually. If sign-in is required and the user hasn't provided an authorized test session or a recording, identify the missing data.
 
