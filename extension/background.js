@@ -1,23 +1,22 @@
-const PRESETS_URL = "https://nihilist.site/api/presets";
-
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  if (message?.op !== "save-bridge-preset" || sender.id !== chrome.runtime.id || !sender.tab || sender.frameId !== 0) {
-    return false;
-  }
-  savePreset(message.preset).then(respond, (error) => respond({ ok: false, error: String(error) }));
+  if (message?.op !== "run-preset-script" || sender.id !== chrome.runtime.id ||
+      sender.frameId !== 0 || !sender.documentId || !sender.tab?.id ||
+      !/^https?:/.test(sender.url || "")) return false;
+
+  runStoredScript(message.id, sender).then(respond, () => respond(false));
   return true;
 });
 
-async function savePreset(preset) {
-  const response = await fetch(PRESETS_URL, {
-    method: "POST",
-    credentials: "include",
-    headers: { "content-type": "application/json", "x-nihilist": "1" },
-    body: JSON.stringify(preset)
+async function runStoredScript(id, sender) {
+  const { active, presets } = await chrome.storage.local.get(["active", "presets"]);
+  const host = new URL(sender.url).hostname;
+  if (host === "nihilist.site" || host === "www.nihilist.site" || active?.[host] !== id) return false;
+  const code = presets?.[id]?.js;
+  if (!code || !chrome.userScripts?.execute) return false;
+  await chrome.userScripts.execute({
+    target: { tabId: sender.tab.id, documentIds: [sender.documentId] },
+    world: "MAIN",
+    js: [{ code }]
   });
-  const result = await response.text();
-  if (response.status === 401) {
-    return { ok: false, error: "Sign in to NIHILIST through the extension to save this preset." };
-  }
-  return response.ok ? { ok: true, data: result } : { ok: false, error: result || response.statusText };
+  return true;
 }

@@ -30,6 +30,10 @@
   }
   function apply(preset) {
     if (!preset) return;
+    if (!document.documentElement) {
+      document.addEventListener("DOMContentLoaded", () => apply(preset), { once: true });
+      return;
+    }
     var style = document.getElementById("nihilist-style");
     if (!style) {
       style = document.createElement("style");
@@ -48,11 +52,18 @@
       observer.disconnect();
       observer = null;
     }
-    if (preset.js) {
-      try { (0, eval)(preset.js); } catch (e) {}
-    }
   }
   document.addEventListener("nihilist-apply", function (event) {
     apply(event.detail);
+  });
+  document.addEventListener("nihilist-run", function (event) {
+    const run = () => {
+      try { (0, eval)(event.detail); } catch (e) {}
+    };
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", run, { once: true });
+    } else {
+      run();
+    }
   });
 })();

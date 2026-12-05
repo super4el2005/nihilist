@@ -104,28 +104,11 @@ struct PresetOut {
     #[serde(rename = "public")]
     public: bool,
     artwork: Option<String>,
-    css: String,
     js: String,
-    #[serde(rename = "replaceStyles")]
-    replace_styles: bool,
-    replacements: Value,
 }
 
 #[derive(Deserialize)]
-struct Replacement {
-    #[serde(rename = "match")]
-    pattern: String,
-    #[serde(rename = "type", default = "css_type")]
-    kind: String,
-    #[serde(default)]
-    body: String,
-}
-
-fn css_type() -> String {
-    "text/css".to_string()
-}
-
-#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct PresetIn {
     name: String,
     host: String,
@@ -133,14 +116,7 @@ struct PresetIn {
     description: String,
     #[serde(default = "yes")]
     public: bool,
-    #[serde(default)]
-    css: String,
-    #[serde(default)]
     js: String,
-    #[serde(default, rename = "replaceStyles")]
-    replace_styles: bool,
-    #[serde(default)]
-    replacements: Vec<Replacement>,
 }
 
 fn yes() -> bool {
@@ -946,14 +922,14 @@ fn render_help(lang: &str) -> String {
             r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Download the extension</a> and unzip it. Open <a href="chrome://extensions" data-chrome-link data-copied="Address copied. Paste it into the Chrome address bar." data-fallback="Enter chrome://extensions in the Chrome address bar."><code>chrome://extensions</code></a>, turn on Developer mode, then choose Load unpacked and select the folder."#,
             "Sign in from the extension, then open the site you want to customise.",
             "In the extension, open Marketplace and click a preset cover to apply it. Use Save to add it to My presets. Select Original to restore the site.",
-            "Open the target site. In the extension, click Copy prompt, send it to your AI agent and follow the steps to connect NIHILIST Bridge. Tell the agent what you want to change.",
+            "Open the target site and turn on Dev in the extension. Open the dev tools, choose a local JS file and save it as a preset. Leave the dev tab open to preview edits automatically.",
         ]
     } else {
         [
             r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Скачайте расширение</a> и распакуйте архив. На странице <a href="chrome://extensions" data-chrome-link data-copied="Адрес скопирован. Вставьте его в адресную строку Chrome." data-fallback="Введите chrome://extensions в адресной строке Chrome."><code>chrome://extensions</code></a> включите режим разработчика, нажмите «Загрузить распакованное расширение» и выберите папку."#,
             "Войдите из расширения, затем откройте сайт, который хотите изменить.",
             "В расширении откройте «Маркетплейс» и нажмите на обложку пресета. Кнопка «Сохранить» добавит его в «Мои пресеты». Чтобы вернуть вид сайта, выберите «Оригинал».",
-            "Откройте нужный сайт. В расширении нажмите «Скопировать промпт», отправьте его ИИ-агенту и следуйте шагам подключения NIHILIST Bridge. Опишите агенту, что нужно изменить.",
+            "Откройте нужный сайт и включите Dev в расширении. Откройте инструменты разработчика, выберите локальный JS-файл и сохраните его как пресет. Оставьте вкладку Dev открытой, чтобы правки применялись автоматически.",
         ]
     };
     let titles = if lang == "en" {
@@ -1044,8 +1020,8 @@ fn render_preset(lang: &str, preset: &PresetOut) -> String {
             format!(r#"<div class="detail-services">{link}</div>"#)
         }
     };
-    let code = if preset.css.is_empty() { String::new() } else {
-        format!(r#"<details class="detail-code"><summary>{}</summary><pre><code>{}</code></pre></details>"#, t(lang, "show_css"), esc(&preset.css))
+    let code = if preset.js.is_empty() { String::new() } else {
+        format!(r#"<details class="detail-code"><summary>{}</summary><pre><code>{}</code></pre></details>"#, t(lang, "show_js"), esc(&preset.js))
     };
     format!(
         r#"<article class="detail">
@@ -1120,7 +1096,7 @@ fn t(lang: &str, key: &str) -> &'static str {
         "help" => if en { "How to use" } else { "Как пользоваться" },
         "profile" => if en { "Profile" } else { "Профиль" },
         "any_site" => if en { "Works on any website" } else { "Подходит для любого сайта" },
-        "show_css" => if en { "View CSS" } else { "Посмотреть CSS" },
+        "show_js" => if en { "View JavaScript" } else { "Посмотреть JavaScript" },
         "delete" => if en { "Delete" } else { "Удалить" },
         "empty" => if en { "No presets yet." } else { "Пресетов пока нет." },
         "missing" => if en { "Preset not found." } else { "Пресет не найден." },
@@ -1161,7 +1137,7 @@ fn open_db(path: &str) -> Result<Connection, String> {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
     }
-    let conn = Connection::open(path).map_err(|e| e.to_string())?;
+    let mut conn = Connection::open(path).map_err(|e| e.to_string())?;
     conn.create_scalar_function("unicode_lower", 1, FunctionFlags::SQLITE_DETERMINISTIC | FunctionFlags::SQLITE_UTF8, |ctx| {
         Ok(ctx.get::<String>(0)?.to_lowercase())
     }).map_err(|e| e.to_string())?;
@@ -1193,7 +1169,8 @@ fn open_db(path: &str) -> Result<Connection, String> {
             name TEXT NOT NULL,
             description TEXT NOT NULL DEFAULT '',
             is_public INTEGER NOT NULL DEFAULT 1,
-            payload TEXT NOT NULL,
+            js TEXT NOT NULL,
+            artwork TEXT,
             created_at INTEGER NOT NULL,
             updated_at INTEGER NOT NULL
         );
@@ -1203,6 +1180,7 @@ fn open_db(path: &str) -> Result<Connection, String> {
     )
     .map_err(|e| e.to_string())?;
     conn.execute_batch(MIGRATIONS_TABLE).map_err(|e| e.to_string())?;
+    migrate_preset_scripts(&mut conn).map_err(|e| format!("preset migration: {e}"))?;
     let owner_migrated: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM app_migrations WHERE name = ?1)", [OWNER_MIGRATION], |row| row.get(0),
     ).map_err(|e| e.to_string())?;
@@ -1210,6 +1188,93 @@ fn open_db(path: &str) -> Result<Connection, String> {
         seed(&conn)?;
     }
     Ok(conn)
+}
+
+fn migrate_preset_scripts(conn: &mut Connection) -> rusqlite::Result<()> {
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let legacy: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('presets') WHERE name = 'payload')",
+        [],
+        |row| row.get(0),
+    )?;
+    if legacy {
+        tx.execute_batch(
+            "ALTER TABLE presets RENAME COLUMN payload TO js;
+             ALTER TABLE presets ADD COLUMN artwork TEXT;",
+        )?;
+        let mut read = tx.prepare("SELECT id, js FROM presets WHERE id >= ?1 ORDER BY id LIMIT 1")?;
+        let mut write = tx.prepare("UPDATE presets SET js = ?1, artwork = ?2 WHERE id = ?3")?;
+        // Convert one row at a time to keep memory bounded on large databases.
+        let mut next = i64::MIN;
+        while let Some((id, payload)) = read.query_row([next], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        }).optional()? {
+            let value: Value = serde_json::from_str(&payload)
+                .map_err(|error| rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, Box::new(error)))?;
+            let script = legacy_script(
+                value["css"].as_str().unwrap_or_default(),
+                value["js"].as_str().unwrap_or_default(),
+                value["replaceStyles"].as_bool().unwrap_or_default(),
+                &value["replacements"],
+            );
+            write.execute(params![script, value["artwork"].as_str(), id])?;
+            let Some(after) = id.checked_add(1) else { break };
+            next = after;
+        }
+    }
+    tx.commit()
+}
+
+fn legacy_script(css: &str, js: &str, replace_styles: bool, replacements: &Value) -> String {
+    let has_replacements = replacements.as_array().is_some_and(|entries| !entries.is_empty());
+    if css.is_empty() && !replace_styles && !has_replacements {
+        return if js.trim().is_empty() { ";".to_string() } else { js.to_string() };
+    }
+    let mut script = String::new();
+    script.push_str("(() => {\n");
+    if !css.is_empty() {
+        let css = json!(css);
+        script.push_str(&format!(r#"  const style = document.createElement("style");
+  style.id = "nihilist-style";
+  style.textContent = {css};
+  document.documentElement.append(style);
+"#));
+    }
+    if replace_styles {
+        script.push_str(r#"  const lockStyles = () => {
+    document.querySelectorAll('link[rel~="stylesheet"]').forEach((link) => { link.disabled = true; });
+    document.querySelectorAll("style:not(#nihilist-style)").forEach((style) => style.remove());
+  };
+  lockStyles();
+  new MutationObserver(lockStyles).observe(document.documentElement, { childList: true, subtree: true });
+"#);
+    }
+    if has_replacements {
+        script.push_str(&format!("  const replacements = {replacements};\n"));
+        script.push_str(r#"  const originalFetch = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const url = typeof input === "string" ? input : input?.url || "";
+    for (const replacement of replacements) {
+      try {
+        if (new RegExp(replacement.match).test(url)) {
+          return Promise.resolve(new Response(replacement.body || "", {
+            headers: { "content-type": replacement.type || "text/css" }
+          }));
+        }
+      } catch {}
+    }
+    return originalFetch(input, init);
+  };
+"#);
+    }
+    script.push_str("})();\n");
+    if let Some(comment) = js.strip_prefix("#!") {
+        script.push_str("//");
+        script.push_str(comment);
+    } else {
+        script.push_str(js);
+    }
+    script
 }
 
 fn seed(conn: &Connection) -> Result<(), String> {
@@ -1229,18 +1294,18 @@ fn seed(conn: &Connection) -> Result<(), String> {
         let [bg, surface, fg, accent] = colors;
         let css = format!("html,body{{background-color:{bg}!important;color:{fg}!important}}header,nav,aside,footer,[role=dialog],input,textarea,select{{background-color:{surface}!important;color:{fg}!important}}button{{color:{fg}!important}}a[href],:focus-visible{{color:{accent}!important;outline-color:{accent}!important}}{extra}");
         let artwork = format!("/art/{slug}.webp");
-        let payload = json!({ "css": css, "js": "", "replaceStyles": false, "replacements": [], "artwork": artwork }).to_string();
+        let js = legacy_script(&css, "", false, &Value::Null);
         let changed = tx.execute(
-            "UPDATE presets SET host=?1, name=?2, description=?3, payload=?4, updated_at=?5
-             WHERE user_id IS NULL AND (name=?6 OR json_extract(payload, '$.artwork')=?7) AND payload<>?4",
-            params![host, name, description, payload, now, legacy, artwork],
+            "UPDATE presets SET host=?1, name=?2, description=?3, js=?4, updated_at=?5, artwork=?7
+             WHERE user_id IS NULL AND (name=?6 OR artwork=?7) AND (js<>?4 OR artwork IS NOT ?7)",
+            params![host, name, description, js, now, legacy, artwork],
         ).map_err(|e| e.to_string())?;
         if changed == 0 {
             tx.execute(
-                "INSERT INTO presets (user_id, host, name, description, is_public, payload, created_at, updated_at)
-                 SELECT NULL, ?1, ?2, ?3, 1, ?4, ?5, ?5 WHERE NOT EXISTS
-                 (SELECT 1 FROM presets WHERE user_id IS NULL AND json_extract(payload, '$.artwork')=?6)",
-                params![host, name, description, payload, now, artwork],
+                "INSERT INTO presets (user_id, host, name, description, is_public, js, created_at, updated_at, artwork)
+                 SELECT NULL, ?1, ?2, ?3, 1, ?4, ?5, ?5, ?6 WHERE NOT EXISTS
+                 (SELECT 1 FROM presets WHERE user_id IS NULL AND artwork=?6)",
+                params![host, name, description, js, now, artwork],
             ).map_err(|e| e.to_string())?;
         }
     }
@@ -1273,12 +1338,12 @@ fn list_public(conn: &Connection, host: &str, q: &str, limit: i64) -> rusqlite::
     let like = if q.is_empty() { String::new() } else { like_contains(&q.to_lowercase()) };
     let mut stmt = conn.prepare_cached(
         "SELECT p.id, p.host, p.name, p.description, p.is_public,
-                json_extract(p.payload, '$.artwork')
+                p.artwork
          FROM presets p
          WHERE p.is_public = 1
            AND (?1 = '*' OR p.host = ?1 OR p.host = '*')
            AND (?2 = '' OR unicode_lower(p.name) LIKE ?2 ESCAPE '\\' OR unicode_lower(p.description) LIKE ?2 ESCAPE '\\')
-         ORDER BY (p.user_id IS NOT NULL AND json_extract(p.payload, '$.artwork') IS NULL), p.id LIMIT ?3",
+         ORDER BY (p.user_id IS NOT NULL AND p.artwork IS NULL), p.id LIMIT ?3",
     )?;
     let rows = stmt.query_map(params![host, like, limit], map_card)?;
     rows.collect()
@@ -1287,7 +1352,7 @@ fn list_public(conn: &Connection, host: &str, q: &str, limit: i64) -> rusqlite::
 fn list_mine(conn: &Connection, user_id: i64) -> rusqlite::Result<Vec<Card>> {
     let mut stmt = conn.prepare_cached(
         "SELECT p.id, p.host, p.name, p.description, p.is_public,
-                json_extract(p.payload, '$.artwork')
+                p.artwork
          FROM presets p
          WHERE p.user_id = ?1 ORDER BY p.updated_at DESC, p.id DESC",
     )?;
@@ -1309,7 +1374,7 @@ fn map_card(row: &rusqlite::Row<'_>) -> rusqlite::Result<Card> {
 fn load_preset(conn: &Connection, id: i64, owner: Option<i64>) -> rusqlite::Result<Option<PresetOut>> {
     let row = conn
         .query_row(
-            "SELECT p.host, p.name, p.description, p.is_public, p.payload, p.user_id
+            "SELECT p.host, p.name, p.description, p.is_public, p.js, p.user_id, p.artwork
              FROM presets p WHERE p.id = ?1",
             params![id],
             |row| {
@@ -1320,33 +1385,30 @@ fn load_preset(conn: &Connection, id: i64, owner: Option<i64>) -> rusqlite::Resu
                     row.get::<_, i64>(3)?,
                     row.get::<_, String>(4)?,
                     row.get::<_, Option<i64>>(5)?,
+                    row.get::<_, Option<String>>(6)?,
                 ))
             },
         )
         .optional()?;
-    let Some((host, name, description, public, payload, user_id)) = row else {
+    let Some((host, name, description, public, js, user_id, artwork)) = row else {
         return Ok(None);
     };
     if public == 0 && (owner.is_none() || owner != user_id) {
         return Ok(None);
     }
-    let value: Value = serde_json::from_str(&payload).unwrap_or(json!({}));
     Ok(Some(PresetOut {
         id,
         host,
         name,
         description,
         public: public != 0,
-        artwork: value.get("artwork").and_then(Value::as_str).map(str::to_owned),
-        css: value.get("css").and_then(Value::as_str).unwrap_or("").to_string(),
-        js: value.get("js").and_then(Value::as_str).unwrap_or("").to_string(),
-        replace_styles: value.get("replaceStyles").and_then(Value::as_bool).unwrap_or(false),
-        replacements: value.get("replacements").cloned().unwrap_or(json!([])),
+        artwork,
+        js,
     }))
 }
 
 fn insert_preset(conn: &Connection, db_path: &str, user_id: Option<i64>, input: &PresetIn) -> Result<i64, String> {
-    let payload = normalize(input)?;
+    validate_preset(input)?;
     if db_bytes(db_path) > MAX_DB {
         return Err("storage is full".to_string());
     }
@@ -1360,22 +1422,22 @@ fn insert_preset(conn: &Connection, db_path: &str, user_id: Option<i64>, input: 
     }
     let now = now();
     conn.execute(
-        "INSERT INTO presets (user_id, host, name, description, is_public, payload, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
-        params![user_id, input.host.trim(), input.name.trim(), clip(&input.description, 280), input.public as i64, payload, now],
+        "INSERT INTO presets (user_id, host, name, description, is_public, js, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+        params![user_id, input.host.trim(), input.name.trim(), clip(&input.description, 280), input.public as i64, input.js, now],
     )
     .map_err(|e| e.to_string())?;
     Ok(conn.last_insert_rowid())
 }
 
 fn update_preset(conn: &Connection, db_path: &str, user_id: i64, id: i64, input: &PresetIn) -> Result<(), String> {
-    let payload = normalize(input)?;
+    validate_preset(input)?;
     if db_bytes(db_path) > MAX_DB {
         return Err("storage is full".to_string());
     }
     let changed = conn
         .execute(
-            "UPDATE presets SET host=?1, name=?2, description=?3, is_public=?4, payload=?5, updated_at=?6 WHERE id=?7 AND user_id=?8",
-            params![input.host.trim(), input.name.trim(), clip(&input.description, 280), input.public as i64, payload, now(), id, user_id],
+            "UPDATE presets SET host=?1, name=?2, description=?3, is_public=?4, js=?5, updated_at=?6 WHERE id=?7 AND user_id=?8",
+            params![input.host.trim(), input.name.trim(), clip(&input.description, 280), input.public as i64, input.js, now(), id, user_id],
         )
         .map_err(|e| e.to_string())?;
     if changed == 0 {
@@ -1392,7 +1454,7 @@ fn delete_owned(conn: &Connection, user_id: i64, id: i64) -> Result<(), String> 
     if changed == 0 { Err("missing".to_string()) } else { Ok(()) }
 }
 
-fn normalize(input: &PresetIn) -> Result<String, String> {
+fn validate_preset(input: &PresetIn) -> Result<(), String> {
     let name = input.name.trim();
     let host = input.host.trim();
     if name.is_empty() || name.chars().count() > 80 {
@@ -1401,31 +1463,7 @@ fn normalize(input: &PresetIn) -> Result<String, String> {
     if host.is_empty() || host.len() > 200 || !host.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'*' | b':')) {
         return Err("host".to_string());
     }
-    if input.replacements.len() > 32 {
-        return Err("replacements".to_string());
-    }
-    let replacements: Vec<Value> = input
-        .replacements
-        .iter()
-        .map(|item| {
-            json!({
-                "match": clip(&item.pattern, 200),
-                "type": if item.kind.starts_with("text/") { item.kind.as_str() } else { "text/css" },
-                "body": item.body,
-            })
-        })
-        .collect();
-    let payload = json!({
-        "css": input.css,
-        "js": input.js,
-        "replaceStyles": input.replace_styles,
-        "replacements": replacements,
-    })
-    .to_string();
-    if payload.len() > MAX_PAYLOAD {
-        return Err("payload".to_string());
-    }
-    Ok(payload)
+    Ok(())
 }
 
 fn session_user(app: &App, headers: &HeaderMap) -> Option<User> {

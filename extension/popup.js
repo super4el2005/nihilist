@@ -1,19 +1,12 @@
 
 const SITE = "https://nihilist.site";
-const README_URL = "https://github.com/super4el2005/nihilist/blob/main/README.md";
-const BRIDGE_DOWNLOADS = "https://github.com/super4el2005/nihilist/releases/latest/download/";
-const BRIDGE_BINARIES = "macOS Apple Silicon — bridge-macos-arm64; macOS Intel — bridge-macos-x64; Linux x64 — bridge-linux-x64; Linux ARM64 — bridge-linux-arm64; Windows x64 — bridge-windows-x64.exe.";
 const I18N = {
   ru: {
     login: "Войти через Яндекс",
     mine: "Мои пресеты",
     market: "Маркетплейс",
-    prompt: "Скопировать промпт",
-    mcp: "Подключить MCP",
-    mcpOn: "MCP подключен",
     save: "Сохранить",
     code: "Посмотреть код",
-    port: "Порт bridge",
     catalog: "Весь каталог",
     theme: "Тёмная тема",
     themeBack: "Светлая тема",
@@ -21,15 +14,12 @@ const I18N = {
     original: "Оригинал",
     empty: "Пресеты появятся здесь.",
     applied: "Пресет включен на этой вкладке.",
-    copied: "Промпт скопирован.",
-    copyError: "Не удалось скопировать промпт.",
     saved: "Пресет сохранен.",
     host: "Сайт",
     hostSearch: "Поиск сайта",
     hostEmpty: "Сайты не найдены.",
     marketPresets: "Пресеты",
     previewError: "Выберите обычную вкладку сайта.",
-    connection: "Подключение к MCP",
     previous: "Предыдущий пресет",
     next: "Следующий пресет",
     apply: "Применить",
@@ -43,19 +33,13 @@ const I18N = {
     authError: "Не удалось проверить вход",
     applyError: "Не удалось применить пресет. Обновите вкладку и повторите.",
     actionError: "Не удалось выполнить действие",
-    bridgeError: "Bridge не ответил на порту ",
-    disconnected: "Связь с Bridge прервалась."
   },
   en: {
     login: "Sign in with Yandex",
     mine: "My presets",
     market: "Marketplace",
-    prompt: "Copy prompt",
-    mcp: "Connect MCP",
-    mcpOn: "MCP connected",
     save: "Save",
     code: "View code",
-    port: "Bridge port",
     catalog: "Full catalog",
     theme: "Dark theme",
     themeBack: "Light theme",
@@ -63,15 +47,12 @@ const I18N = {
     original: "Original",
     empty: "Presets will show up here.",
     applied: "Preset is on for this tab.",
-    copied: "Prompt copied.",
-    copyError: "Could not copy the prompt.",
     saved: "Preset saved.",
     host: "Site",
     hostSearch: "Find a site",
     hostEmpty: "No sites found.",
     marketPresets: "Presets",
     previewError: "Select a regular website tab.",
-    connection: "Connecting to MCP",
     previous: "Previous preset",
     next: "Next preset",
     apply: "Apply",
@@ -85,8 +66,6 @@ const I18N = {
     authError: "Could not check sign-in",
     applyError: "Could not apply the preset. Reload the tab and try again.",
     actionError: "Could not complete the action",
-    bridgeError: "Bridge did not respond on port ",
-    disconnected: "Bridge connection lost."
   }
 };
 const PLATFORMS = [
@@ -108,33 +87,11 @@ let highlightedPlatform = 0;
 let activeId = null;
 let marketIndex = 0;
 let listRequest = 0;
-let bridgeUp = false;
-let configuredPort = 3920;
-let bridgeTimer;
 let toastTimer;
 const loadingJobs = new Map();
 
 const $ = (id) => document.getElementById(id);
 const text = (key) => (I18N[lang] || I18N.ru)[key];
-
-function promptText(port) {
-  const lines = lang === "en" ? [
-    "Keep replies short. Read the NIHILIST README: " + README_URL,
-    "Download the matching Bridge binary from " + BRIDGE_DOWNLOADS + ". " + BRIDGE_BINARIES,
-    "On macOS/Linux, run chmod +x on the file. Configure its absolute path as the stdio MCP command with --port " + port + ". If taken, choose a free local port.",
-    'Once Bridge is running, say: "Bridge started on port [port]. Click Connect MCP in the extension."',
-    'Wait for the connection. When snapshot succeeds, say: "Connected. What do you want to change?" Wait for the answer.',
-    "Work through NIHILIST Bridge. Use the snapshot, then apply and save_preset. For targeted changes, keep the existing UI. For a full replacement, clear the original page UI, mount your own root, and build a client-rendered SPA from scratch, even if the original site uses SSR. Use preset JS, CSS, replaceStyles: true, and verified site APIs. Add client-side routing if needed. Use hash routes if the server doesn't serve the new paths. Ask for missing API details. Keep the preset private unless the user asks to publish it. Test only if requested."
-  ] : [
-    "Отвечай кратко. Прочитай README NIHILIST: " + README_URL,
-    "Скачай готовый бинарь Bridge под свою платформу из " + BRIDGE_DOWNLOADS + ". " + BRIDGE_BINARIES,
-    "На macOS/Linux сделай файл исполняемым через chmod +x. Подключи его абсолютный путь как команду MCP по stdio с аргументом --port " + port + ". Если порт занят, выбери свободный локальный.",
-    "Когда Bridge запущен, скажи: «Бридж запущен, порт: [порт]. Нажми „Подключить MCP“ в расширении».",
-    "Дождись подключения. После успешного snapshot скажи: «Подключение успешно. Что хочешь изменить?» Дождись ответа.",
-    "Работай через NIHILIST Bridge. Используй данные snapshot, затем apply и save_preset. Для точечных правок сохрани текущий интерфейс. При полной замене очисти исходный интерфейс, смонтируй свой корневой элемент и собери CSR/SPA с нуля, даже если исходный сайт использует SSR. Используй JS, CSS, replaceStyles: true и подтверждённые API сайта. При необходимости добавь клиентский роутинг. Если сервер не обслуживает новые пути, используй hash-маршруты. Уточняй недостающие сведения об API. Сохраняй пресет приватным, если пользователь не просил его опубликовать. Тестируй только по просьбе пользователя."
-  ];
-  return lines.join("\n");
-}
 
 function paint() {
   document.documentElement.lang = lang;
@@ -145,7 +102,6 @@ function paint() {
   $("tab-market").textContent = text("market");
   $("tab-mine").className = tab === "mine" ? "on" : "";
   $("tab-market").className = tab === "market" ? "on" : "";
-  $("prompt").textContent = text("prompt");
   $("market-save").textContent = text("save");
   $("market-track").setAttribute("aria-label", text("marketPresets"));
   $("prev").setAttribute("aria-label", text("previous"));
@@ -155,14 +111,13 @@ function paint() {
   $("tab-mine").setAttribute("aria-pressed", String(tab === "mine"));
   $("tab-market").setAttribute("aria-pressed", String(tab === "market"));
   $("code").textContent = text("code");
-  $("port-label").textContent = text("port");
   $("catalog").textContent = text("catalog") + " ↗";
   $("catalog").href = SITE + "/" + lang;
   $("theme").setAttribute("aria-label", text(theme === "dark" ? "themeBack" : "theme"));
   $("lang").textContent = lang === "en" ? "RU" : "EN";
   $("lang").setAttribute("aria-label", text("lang"));
-  $("mcp").textContent = text(bridgeUp ? "mcpOn" : "mcp");
   paintPlatform();
+  paintDev();
   paintLoading();
 }
 
@@ -312,7 +267,7 @@ async function refresh() {
     setLoading("auth");
   }
   paint();
-  if (user) await loadPresets();
+  if (user && !devMode) await loadPresets();
 }
 
 async function loadPresets() {
@@ -340,7 +295,7 @@ function renderPresets(message = text("empty")) {
     $("preview").hidden = !presets.length;
     $("market-empty").hidden = Boolean(presets.length) || !message;
     $("market-empty").textContent = message;
-    $("preview-css").hidden = true;
+    $("preview-js").hidden = true;
     $("pager").hidden = presets.length < 2;
     track.replaceChildren(...presets.map(marketSlide));
     track.scrollLeft = 0;
@@ -400,7 +355,7 @@ $("market-track").onscroll = () => {
   const index = step ? Math.min(Math.round(track.scrollLeft / step), presets.length - 1) : 0;
   if (index === marketIndex) return;
   marketIndex = index;
-  $("preview-css").hidden = true;
+  $("preview-js").hidden = true;
   updateMarketActions();
 };
 
@@ -454,17 +409,16 @@ async function activate(card) {
 
 async function boot() {
   setLoading("auth", "checking");
-  const stored = await chrome.storage.local.get(["lang", "theme", "bridgePort", "bridgeUp", "active"]);
+  const stored = await chrome.storage.local.get(["lang", "theme", "devMode", "active"]);
   lang = stored.lang || (((navigator.language || "").toLowerCase().startsWith("en")) ? "en" : "ru");
   theme = stored.theme || "light";
-  configuredPort = stored.bridgePort || 3920;
-  $("port").value = configuredPort;
   const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (activeTab && activeTab.url && /^https?:/.test(activeTab.url)) currentHost = new URL(activeTab.url).hostname;
   selectedPlatform = PLATFORMS.some(([host]) => host === currentHost) ? currentHost : currentHost ? "*" : "music.yandex.ru";
   activeId = stored.active?.[currentHost] || null;
-  bridgeUp = Boolean(stored.bridgeUp);
+  devMode = Boolean(stored.devMode);
   await refresh();
+  if (user && workspace) await initWorkspace();
 }
 
 $("theme").onclick = async () => {
@@ -476,7 +430,7 @@ $("lang").onclick = async () => {
   lang = lang === "en" ? "ru" : "en";
   await chrome.storage.local.set({ lang });
   paint();
-  if (user) await loadPresets();
+  if (user && !devMode) await loadPresets();
 };
 $("login").onclick = () => chrome.tabs.create({ url: SITE + "/" + lang + "/login" })
   .catch((e) => showError("actionError", e));
@@ -523,12 +477,12 @@ $("next").onclick = () => scrollToPreset(marketIndex + 1);
 $("code").onclick = () => {
   const card = presets[marketIndex];
   if (!card) return;
-  const preview = $("preview-css");
+  const preview = $("preview-js");
   if (!preview.hidden) { preview.hidden = true; return; }
   runAction($("code"), "loadingCode", async () => {
     const full = await api("/api/presets/" + card.id);
     if (tab !== "market" || presets[marketIndex]?.id !== card.id) return;
-    preview.textContent = full.css || "";
+    preview.textContent = full.js;
     preview.hidden = false;
   });
 };
@@ -540,7 +494,7 @@ $("market-save").onclick = () => {
     await api("/api/presets", {
       method: "POST",
       headers: { "content-type": "application/json", "x-nihilist": "1" },
-      body: JSON.stringify({ ...full, public: false })
+      body: JSON.stringify({ name: full.name, host: full.host, description: full.description, js: full.js, public: false })
     });
     tab = "mine";
     paint();
@@ -548,82 +502,8 @@ $("market-save").onclick = () => {
     await loadPresets();
   });
 };
-$("prompt").onclick = async () => {
-  const port = bridgePort();
-  try {
-    await navigator.clipboard.writeText(promptText(port));
-    status(text("copied"));
-  } catch {
-    status(text("copyError"), true);
-  }
-};
-function bridgePort() {
-  const input = $("port");
-  return input.value && input.validity.valid ? input.valueAsNumber : 3920;
-}
-
-async function storeBridgePort(port) {
-  if (port === configuredPort) return;
-  const previous = configuredPort;
-  configuredPort = port;
-  bridgeUp = false;
-  $("mcp").textContent = text("mcp");
-  try {
-    await chrome.storage.local.set({ bridgePort: port, bridgeUp: false });
-  } catch (e) {
-    if (configuredPort === port) configuredPort = previous;
-    throw e;
-  }
-}
-
-function finishBridgeConnection() {
-  clearTimeout(bridgeTimer);
-  bridgeTimer = undefined;
-  setLoading("bridge");
-  $("mcp").disabled = false;
-}
-
-$("mcp").onclick = async () => {
-  const port = bridgePort();
-  $("mcp").disabled = true;
-  setLoading("bridge", "connection");
-  try {
-    await storeBridgePort(port);
-    await chrome.storage.local.set({ bridgePort: port });
-    if (bridgeUp) {
-      finishBridgeConnection();
-      status(text("mcpOn"));
-      return;
-    }
-    bridgeTimer = setTimeout(() => {
-      finishBridgeConnection();
-      status(text("bridgeError") + port + ".", true);
-    }, 8000);
-  } catch (e) {
-    finishBridgeConnection();
-    showError("actionError", e);
-  }
-};
-$("port").onchange = () => {
-  const port = bridgePort();
-  $("port").value = port;
-  finishBridgeConnection();
-  storeBridgePort(port).catch((e) => showError("actionError", e));
-};
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local" || !changes.bridgeUp) return;
-  const wasConnected = bridgeUp;
-  bridgeUp = Boolean(changes.bridgeUp.newValue);
-  $("mcp").textContent = text(bridgeUp ? "mcpOn" : "mcp");
-  if (bridgeUp) {
-    finishBridgeConnection();
-    status(text("mcpOn"));
-  } else if (wasConnected) {
-    status(text("disconnected"), true);
-  }
-});
-boot().catch((e) => {
+document.addEventListener("DOMContentLoaded", () => boot().catch((error) => {
   setLoading("auth");
   paint();
-  showError("authError", e);
-});
+  showError("actionError", error);
+}));

@@ -12,45 +12,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  bridge:
-    name: Bridge (${{ matrix.asset }})
-    permissions:
-      contents: read
-    strategy:
-      matrix:
-        include:
-          - { runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu, asset: bridge-linux-x64 }
-          - { runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, asset: bridge-linux-arm64 }
-          - { runner: macos-15-intel, target: x86_64-apple-darwin, asset: bridge-macos-x64 }
-          - { runner: macos-15-intel, target: aarch64-apple-darwin, asset: bridge-macos-arm64 }
-          - { runner: windows-2022, target: x86_64-pc-windows-msvc, asset: bridge-windows-x64.exe }
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-      - name: Build and verify Bridge
-        shell: bash
-        env:
-          BRIDGE_TARGET: ${{ matrix.target }}
-          BRIDGE_ASSET: ${{ matrix.asset }}
-        run: |
-          set -euo pipefail
-          rustc --edition 2021 --target "$BRIDGE_TARGET" -C opt-level=3 -C strip=symbols bridge.rs -o "$BRIDGE_ASSET"
-          if [[ "$BRIDGE_TARGET" == aarch64-apple-darwin ]]; then
-            lipo "$BRIDGE_ASSET" -verify_arch arm64
-          else
-            "./$BRIDGE_ASSET" --self-test
-          fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.asset }}
-          path: ${{ matrix.asset }}
-          if-no-files-found: error
-
   ship:
-    needs: bridge
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -71,11 +33,6 @@ jobs:
           cp "$BIN" marketplace
       - name: Pack the extension
         run: cd extension && zip -r ../nihilist-extension.zip .
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: bridge-*
-          merge-multiple: true
-          path: bridge-bin
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,14 +40,14 @@ jobs:
           set -euo pipefail
           tag="build-${GITHUB_SHA:0:12}"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" marketplace bridge.rs nihilist-extension.zip bridge-bin/bridge-* --clobber
+            gh release upload "$tag" marketplace nihilist-extension.zip --clobber
             gh release edit "$tag" --draft=false --latest
           else
-            gh release create "$tag" marketplace bridge.rs nihilist-extension.zip bridge-bin/bridge-* \
+            gh release create "$tag" marketplace nihilist-extension.zip \
               --target "$GITHUB_SHA" \
               --title "NIHILIST" \
               --latest \
-              --notes "Linux marketplace binary, prebuilt NIHILIST Bridge for macOS, Linux and Windows, and the unpacked extension."
+              --notes "Linux marketplace binary and the unpacked extension."
           fi
       - name: Install the binary
         env:

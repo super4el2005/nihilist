@@ -19,6 +19,11 @@
     <button class="wide" id="login" type="button"></button>
   </section>
   <section class="app">
+    <div class="row dev-bar">
+      <label class="dev-toggle"><input id="dev-switch" type="checkbox" role="switch"> Dev</label>
+      <button id="dev-open" class="primary" type="button" hidden></button>
+    </div>
+    <div id="presets-view">
     <div class="tabs">
       <button type="button" id="tab-mine" class="on"></button>
       <button type="button" id="tab-market"></button>
@@ -36,16 +41,6 @@
     </div>
     <div class="mine" id="mine">
       <div class="list" id="list"></div>
-      <footer class="utility">
-        <div class="row">
-          <button type="button" class="primary" id="prompt"></button>
-          <button type="button" id="mcp"></button>
-        </div>
-        <div class="bridge-port">
-          <label for="port" id="port-label"></label>
-          <input id="port" type="number" min="1" max="65535" value="3920">
-        </div>
-      </footer>
     </div>
     <div id="market" hidden>
       <p class="market-empty" id="market-empty" hidden></p>
@@ -59,10 +54,31 @@
           <button type="button" class="primary" id="market-save"></button>
           <button type="button" id="code"></button>
         </div>
-        <pre id="preview-css" hidden></pre>
+        <pre id="preview-js" hidden></pre>
       </div>
       <a id="catalog" href="https://nihilist.site/ru" target="_blank" rel="noreferrer"></a>
     </div>
+    </div>
+    <section id="dev-workspace" hidden>
+      <h1 id="dev-title"></h1>
+      <p id="dev-target"></p>
+      <button class="wide" id="dev-file" type="button"></button>
+      <p id="dev-filename" hidden></p>
+      <form id="dev-form">
+        <label><span id="dev-name-label"></span><input id="dev-name" required maxlength="80"></label>
+        <label><span id="dev-description-label"></span><textarea id="dev-description" maxlength="280"></textarea></label>
+        <label><input id="dev-public" type="checkbox"> <span id="dev-public-label"></span></label>
+        <button class="wide" id="dev-save" type="submit" disabled></button>
+      </form>
+      <div id="dev-network">
+        <label><input id="dev-auto" type="checkbox"> <span id="dev-auto-label"></span></label>
+        <div class="row">
+          <button id="dev-record" type="button"></button>
+          <button id="dev-export" type="button" disabled></button>
+        </div>
+        <p id="dev-count"></p>
+      </div>
+    </section>
   </section>
   <div class="notices">
     <p id="loading" class="loading" role="status" aria-atomic="true" hidden></p>
@@ -78,5 +94,6 @@
   </article>
 </template>
 <script src="popup.js" defer></script>
+<script src="dev.js" defer></script>
 </body>
 </html>
