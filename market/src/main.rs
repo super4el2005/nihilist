@@ -922,14 +922,14 @@ fn render_help(lang: &str) -> String {
             r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Download the extension</a> and unzip it. Open <a href="chrome://extensions" data-chrome-link data-copied="Address copied. Paste it into the Chrome address bar." data-fallback="Enter chrome://extensions in the Chrome address bar."><code>chrome://extensions</code></a>, turn on Developer mode, then choose Load unpacked and select the folder."#,
             "Sign in from the extension, then open the site you want to customise.",
             "In the extension, open Marketplace and click a preset cover to apply it. Use Save to add it to My presets. Select Original to restore the site.",
-            "Open the target site and turn on Dev in the extension. Open the dev tools, choose a local JS file and save it as a preset. Leave the dev tab open to preview edits automatically.",
+            "Open the target site and turn on Dev next to the language button in the extension. Choose a local JS file and save it as a preset. The extension previews edits automatically, including while its popup is closed.",
         ]
     } else {
         [
             r#"<a href="https://github.com/super4el2005/nihilist/releases/latest/download/nihilist-extension.zip">Скачайте расширение</a> и распакуйте архив. На странице <a href="chrome://extensions" data-chrome-link data-copied="Адрес скопирован. Вставьте его в адресную строку Chrome." data-fallback="Введите chrome://extensions в адресной строке Chrome."><code>chrome://extensions</code></a> включите режим разработчика, нажмите «Загрузить распакованное расширение» и выберите папку."#,
             "Войдите из расширения, затем откройте сайт, который хотите изменить.",
             "В расширении откройте «Маркетплейс» и нажмите на обложку пресета. Кнопка «Сохранить» добавит его в «Мои пресеты». Чтобы вернуть вид сайта, выберите «Оригинал».",
-            "Откройте нужный сайт и включите Dev в расширении. Откройте инструменты разработчика, выберите локальный JS-файл и сохраните его как пресет. Оставьте вкладку Dev открытой, чтобы правки применялись автоматически.",
+            "Откройте нужный сайт и включите Dev рядом с кнопкой языка в расширении. Выберите локальный JS-файл и сохраните его как пресет. Правки применяются автоматически, даже когда окно расширения закрыто.",
         ]
     };
     let titles = if lang == "en" {

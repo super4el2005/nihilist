@@ -418,7 +418,7 @@ async function boot() {
   activeId = stored.active?.[currentHost] || null;
   devMode = Boolean(stored.devMode);
   await refresh();
-  if (user && workspace) await initWorkspace();
+  if (user && devMode) await initDev();
 }
 
 $("theme").onclick = async () => {

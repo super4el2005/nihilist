@@ -1,6 +1,6 @@
 const DEV_LABELS = {
   ru: {
-    open: "Открыть dev", title: "Режим разработчика", file: "Выбрать JS-файл",
+    title: "Режим разработчика", file: "Выбрать JS-файл",
     name: "Название пресета", description: "Описание", public: "Опубликовать в маркете",
     auto: "Автосбор трафика", record: "Записать трафик", stop: "Остановить запись",
     export: "Скачать JSON", count: "Запросов в журнале", limit: "последние 500",
@@ -10,7 +10,7 @@ const DEV_LABELS = {
     targetClosed: "Целевая вкладка закрыта или открыла другой сайт."
   },
   en: {
-    open: "Open dev tools", title: "Developer mode", file: "Choose JS file",
+    title: "Developer mode", file: "Choose JS file",
     name: "Preset name", description: "Description", public: "Publish to Marketplace",
     auto: "Automatically collect traffic", record: "Record traffic", stop: "Stop recording",
     export: "Download JSON", count: "Requests in log", limit: "latest 500",
@@ -21,300 +21,217 @@ const DEV_LABELS = {
   }
 };
 const devText = (key) => DEV_LABELS[lang][key];
-const params = new URLSearchParams(location.search);
-const workspace = params.has("dev");
-const targetId = Number(params.get("dev"));
-const targetOrigin = params.get("origin");
-const traffic = new Map();
-const trafficLimit = 500;
 let devMode = false;
-let targetHost = "";
-let fileHandle;
-let source;
-let fileTimer;
-let recording = false;
-let targetLost = false;
-
-function siteOrigin(url) {
-  try {
-    const site = new URL(url);
-    if (/^https?:$/.test(site.protocol) && !["nihilist.site", "www.nihilist.site"].includes(site.hostname)) {
-      return site.origin;
-    }
-  } catch {}
-  return null;
-}
+let devTab;
+let devState = {};
+let devStateTimer;
 
 function paintDev() {
-  $("dev-switch").checked = devMode;
-  $("presets-view").hidden = devMode || workspace;
-  $("dev-open").hidden = !devMode || workspace;
-  $("dev-workspace").hidden = !devMode || !workspace;
-  $("dev-open").textContent = devText("open");
+  const toggle = $("dev-switch");
+  toggle.hidden = !user;
+  toggle.setAttribute("aria-checked", String(devMode));
+  $("presets-view").hidden = devMode;
+  $("dev-workspace").hidden = !devMode;
   $("dev-title").textContent = devText("title");
-  $("dev-target").textContent = targetHost;
+  $("dev-target").textContent = devTab?.host || "";
   $("dev-file").textContent = devText("file");
+  $("dev-filename").textContent = devState.file || "";
+  $("dev-filename").hidden = !devState.file;
   $("dev-name-label").textContent = devText("name");
   $("dev-description-label").textContent = devText("description");
   $("dev-public-label").textContent = devText("public");
   $("dev-auto-label").textContent = devText("auto");
+  $("dev-auto").checked = Boolean(devState.auto);
   $("dev-save").textContent = text("save");
+  $("dev-record").textContent = devText(devState.recording ? "stop" : "record");
   $("dev-export").textContent = devText("export");
-  paintTraffic();
+  $("dev-count").textContent = devText("count") + ": " + (devState.count || 0) +
+    (devState.count === 500 ? " (" + devText("limit") + ")" : "");
+  for (const id of ["dev-file", "dev-save", "dev-auto", "dev-record", "dev-export"]) {
+    $(id).disabled = !devTab || $(id).getAttribute("aria-busy") === "true" ||
+      (id === "dev-save" && !devState.file) || (id === "dev-export" && !devState.count);
+  }
 }
 
-$("dev-switch").onchange = async () => {
+async function devRequest(op, data = {}) {
+  const response = await chrome.runtime.sendMessage({ op, tabId: devTab?.id, ...data });
+  if (!response?.ok) throw new Error(response?.error || "targetClosed");
+  return response.value;
+}
+
+function devError(error) {
+  const key = error.message;
+  status(devText(key) || text(key) || (text("actionError") + " · " + key), true);
+}
+
+function setDevState(next) {
+  if (next.file && next.file !== devState.file && !$("dev-name").value) {
+    $("dev-name").value = next.file.replace(/\.js$/i, "").slice(0, 80);
+  }
+  devState = next;
+  paintDev();
+}
+
+async function syncDev() {
+  if (!devMode || !devTab) return;
+  if (document.querySelector("#dev-workspace [aria-busy=true]")) return;
   try {
-    await chrome.storage.local.set({ devMode: $("dev-switch").checked });
+    const next = await devRequest("dev-state");
+    if (devMode && devTab) setDevState(next);
   } catch (error) {
-    paintDev();
-    showError("actionError", error);
+    resetDev();
+    if (devMode) devError(error);
+  }
+}
+
+function resetDev() {
+  clearInterval(devStateTimer);
+  devTab = undefined;
+  setDevState({});
+}
+
+async function initDev() {
+  try {
+    const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!devMode) return;
+    if (!active?.id || !/^https?:/.test(active.url || "")) throw new Error("previewError");
+    const next = await devRequest("dev-attach", { tabId: active.id });
+    if (!devMode) return;
+    devTab = { id: active.id, host: new URL(active.url).hostname };
+    setDevState(next);
+    if (next.error) devError(new Error(next.error));
+    clearInterval(devStateTimer);
+    devStateTimer = setInterval(syncDev, 1000);
+  } catch (error) {
+    resetDev();
+    if (devMode) devError(error);
+  }
+}
+
+$("dev-switch").onclick = async () => {
+  const toggle = $("dev-switch");
+  toggle.disabled = true;
+  try {
+    await chrome.storage.local.set({ devMode: !devMode });
+  } catch (error) {
+    devError(error);
+  } finally {
+    toggle.disabled = false;
   }
 };
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local" || !changes.devMode) return;
   devMode = Boolean(changes.devMode.newValue);
-  if (devMode && workspace && targetHost && !targetLost && $("dev-auto").checked) setRecording(true);
-  if (!devMode && workspace) {
-    const hadPreview = source !== undefined;
-    stopWorkspace();
-    if (hadPreview) reloadTarget().catch((error) => showError("actionError", error));
-  }
   paintDev();
-  if (!devMode && !workspace && user) void loadPresets();
+  if (!user) return;
+  if (devMode) void initDev();
+  else {
+    resetDev();
+    void loadPresets();
+  }
 });
 
-$("dev-open").onclick = () => runAction($("dev-open"), null, async () => {
-  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const origin = siteOrigin(activeTab?.url);
-  if (!activeTab?.id || !origin) throw new Error(text("previewError"));
-  const url = new URL(chrome.runtime.getURL("extension.html"));
-  url.search = new URLSearchParams({ dev: activeTab.id, origin });
-  const tabs = await chrome.tabs.query({});
-  const existing = tabs.find((entry) => entry.url === url.href || entry.pendingUrl === url.href);
-  if (existing) await chrome.tabs.update(existing.id, { active: true });
-  else await chrome.tabs.create({ url: url.href });
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (message?.op !== "dev-ui" || sender.id !== chrome.runtime.id || sender.tab ||
+      !devMode || message.tabId !== devTab?.id) return;
+  if (message.event === "updated") status(devText("updated"));
+  if (message.event === "error") devError(new Error(message.error));
 });
 
-async function initWorkspace() {
-  document.body.classList.add("workspace");
-  reloadTargetControls();
-  const target = await chrome.tabs.get(targetId).catch(() => null);
-  if (!targetOrigin || siteOrigin(target?.url) !== targetOrigin) {
-    loseTarget();
-    return;
-  }
-  targetHost = new URL(targetOrigin).hostname;
-  $("dev-auto").checked = Boolean((await chrome.storage.local.get("devAutoTraffic")).devAutoTraffic);
-  chrome.runtime.onMessage.addListener(previewDocument);
-  chrome.tabs.onRemoved.addListener((id) => {
-    if (id === targetId) loseTarget();
-  });
-  chrome.tabs.onUpdated.addListener((id, change) => {
-    if (id === targetId && change.url && siteOrigin(change.url) !== targetOrigin) loseTarget();
-  });
-  if (devMode && $("dev-auto").checked) setRecording(true);
-  paintDev();
-}
-
-function reloadTargetControls() {
-  $("dev-file").disabled = targetLost;
-  $("dev-auto").disabled = targetLost;
-  $("dev-save").disabled = source === undefined || targetLost;
-}
-
-function stopWorkspace() {
-  clearTimeout(fileTimer);
-  fileHandle = undefined;
-  source = undefined;
-  $("dev-filename").hidden = true;
-  setRecording(false);
-  reloadTargetControls();
-}
-
-function loseTarget() {
-  targetLost = true;
-  stopWorkspace();
-  status(devText("targetClosed"), true);
-}
-
-function userScripts() {
+async function selectHandle(handle) {
+  const token = crypto.randomUUID();
+  await devRequest("dev-file", { name: handle.name, token });
+  const channel = new BroadcastChannel("nihilist-dev-file");
   try {
-    if (chrome.userScripts?.execute) return chrome.userScripts;
-  } catch {}
-  throw new Error(devText("enable"));
-}
-
-function previewDocument(message, sender, respond) {
-  if (message?.op !== "dev-preview" || sender.id !== chrome.runtime.id ||
-      sender.tab?.id !== targetId || sender.frameId !== 0 || !sender.documentId ||
-      siteOrigin(sender.url) !== targetOrigin || !devMode || source === undefined) return;
-  const code = source;
-  respond({ preview: true });
-  Promise.resolve().then(() => userScripts().execute({
-    target: { tabId: targetId, documentIds: [sender.documentId] },
-    world: "MAIN",
-    js: [{ code: code || ";" }]
-  })).then((results) => {
-    if (results[0]?.error) throw new Error(results[0].error);
-    if (!results.length) return;
-    status(devText("updated"));
-  }).catch((error) => showError("actionError", error));
-}
-
-async function reloadTarget() {
-  const target = await chrome.tabs.get(targetId);
-  if (siteOrigin(target.pendingUrl || target.url) !== targetOrigin) throw new Error(devText("targetClosed"));
-  await chrome.tabs.reload(targetId);
-}
-
-async function readFile(handle) {
-  const file = await handle.getFile();
-  if (!/\.js$/i.test(file.name) || file.size > 256 * 1024) throw new Error(devText("invalidFile"));
-  return file.text();
-}
-
-async function checkFile() {
-  const handle = fileHandle;
-  if (!handle) return;
-  let delay = 750;
-  try {
-    const next = await readFile(handle);
-    if (fileHandle !== handle || next === source) return;
-    const previous = source;
-    source = next;
-    try {
-      await reloadTarget();
-    } catch (error) {
-      if (fileHandle === handle) source = previous;
-      throw error;
-    }
-  } catch (error) {
-    if (fileHandle === handle) showError("actionError", error);
-    delay = 3000;
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("targetClosed")), 10000);
+      channel.onmessage = ({ data }) => {
+        if (data.token !== token) return;
+        clearTimeout(timeout);
+        if (data.ok) resolve();
+        else reject(new Error(data.error));
+      };
+      channel.postMessage({ handle, token });
+    });
   } finally {
-    if (fileHandle === handle) fileTimer = setTimeout(checkFile, delay);
+    channel.close();
   }
+  setDevState(await devRequest("dev-state"));
 }
 
 $("dev-file").onclick = () => runAction($("dev-file"), null, async () => {
-  userScripts();
-  let selected;
   try {
-    [selected] = await window.showOpenFilePicker({
+    if (!chrome.userScripts?.execute) throw new Error("enable");
+  } catch {
+    devError(new Error("enable"));
+    return;
+  }
+  try {
+    const [handle] = await window.showOpenFilePicker({
       types: [{ description: "JavaScript", accept: { "text/javascript": [".js"] } }],
       excludeAcceptAllOption: true
     });
+    if (devMode && devTab) await selectHandle(handle);
   } catch (error) {
-    if (error.name === "AbortError") return;
-    throw error;
+    if (error.name !== "AbortError") devError(error);
   }
-  const code = await readFile(selected);
-  if (!devMode || targetLost) return;
-  clearTimeout(fileTimer);
-  const previous = { fileHandle, source };
-  fileHandle = selected;
-  source = code;
-  try {
-    await reloadTarget();
-  } catch (error) {
-    if (fileHandle === selected) ({ fileHandle, source } = previous);
-    throw error;
-  } finally {
-    if (fileHandle) fileTimer = setTimeout(checkFile, 750);
-  }
-  if (fileHandle !== selected) return;
-  $("dev-filename").textContent = selected.name;
-  $("dev-filename").hidden = false;
-  if (!$("dev-name").value) $("dev-name").value = selected.name.replace(/\.js$/i, "").slice(0, 80);
-  reloadTargetControls();
-});
+}).finally(paintDev);
 
 $("dev-form").onsubmit = (event) => {
   event.preventDefault();
-  if (source === undefined || targetLost || !devMode) return;
-  const handle = fileHandle;
+  if (!devState.file || !devTab) return;
   runAction($("dev-save"), "saving", async () => {
     const name = $("dev-name").value.trim();
-    if (!name) throw new Error(devText("invalidName"));
-    const js = await readFile(handle);
-    if (handle !== fileHandle) return;
+    if (!name) {
+      devError(new Error("invalidName"));
+      return;
+    }
+    const host = devTab.host;
+    let js;
+    try {
+      js = await devRequest("dev-code");
+    } catch (error) {
+      devError(error);
+      return;
+    }
     await api("/api/presets", {
       method: "POST",
       headers: { "content-type": "application/json", "x-nihilist": "1" },
       body: JSON.stringify({
-        name, host: targetHost, js,
+        name, host, js,
         description: $("dev-description").value.trim(),
         public: $("dev-public").checked
       })
     });
     status(text("saved"));
-  }).finally(reloadTargetControls);
+  }).finally(paintDev);
 };
 
-function paintTraffic() {
-  $("dev-record").textContent = devText(recording ? "stop" : "record");
-  $("dev-record").disabled = targetLost;
-  $("dev-export").disabled = !traffic.size;
-  $("dev-count").textContent = devText("count") + ": " + traffic.size +
-    (traffic.size === trafficLimit ? " (" + devText("limit") + ")" : "");
-}
-
-function startRequest(details) {
-  const url = new URL(details.url);
-  if (details.type === "main_frame" && url.origin !== targetOrigin) return;
-  traffic.delete(details.requestId);
-  traffic.set(details.requestId, {
-    url: (url.origin + url.pathname).slice(0, 2048),
-    method: details.method,
-    type: details.type,
-    startedAt: new Date(details.timeStamp).toISOString()
-  });
-  if (traffic.size > trafficLimit) traffic.delete(traffic.keys().next().value);
-  paintTraffic();
-}
-
-function finishRequest(details) {
-  const request = traffic.get(details.requestId);
-  if (!request) return;
-  request.durationMs = Math.round(details.timeStamp - Date.parse(request.startedAt));
-  if (details.error) request.error = details.error;
-  else request.status = details.statusCode;
-}
-
-function setRecording(enabled) {
-  if (enabled === recording) return;
-  const { onBeforeRequest, onCompleted, onErrorOccurred } = chrome.webRequest;
-  if (enabled) {
-    const filter = { tabId: targetId, urls: ["http://*/*", "https://*/*"] };
-    onBeforeRequest.addListener(startRequest, filter);
-    onCompleted.addListener(finishRequest, filter);
-    onErrorOccurred.addListener(finishRequest, filter);
-  } else {
-    onBeforeRequest.removeListener(startRequest);
-    onCompleted.removeListener(finishRequest);
-    onErrorOccurred.removeListener(finishRequest);
+$("dev-record").onclick = async () => {
+  try {
+    setDevState(await devRequest("dev-record"));
+  } catch (error) {
+    devError(error);
   }
-  recording = enabled;
-  paintTraffic();
-}
+};
 
-$("dev-record").onclick = () => setRecording(!recording);
 $("dev-auto").onchange = async () => {
   try {
-    await chrome.storage.local.set({ devAutoTraffic: $("dev-auto").checked });
-    if (devMode && !targetLost) setRecording($("dev-auto").checked);
+    setDevState(await devRequest("dev-auto", { enabled: $("dev-auto").checked }));
   } catch (error) {
-    showError("actionError", error);
+    paintDev();
+    devError(error);
   }
 };
-$("dev-export").onclick = () => {
-  const json = JSON.stringify({ host: targetHost, requests: [...traffic.values()] }, null, 2);
+
+$("dev-export").onclick = () => runAction($("dev-export"), null, async () => {
+  const requests = await devRequest("dev-export");
+  const json = JSON.stringify({ host: devTab.host, requests }, null, 2);
   const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = "nihilist-traffic.json";
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-};
+}).finally(paintDev);
