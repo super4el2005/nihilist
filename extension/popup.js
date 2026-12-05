@@ -124,14 +124,14 @@ function promptText(port) {
     "On macOS/Linux, run chmod +x on the file. Configure its absolute path as the stdio MCP command with --port " + port + ". If taken, choose a free local port.",
     'Once Bridge is running, say: "Bridge started on port [port]. Click Connect MCP in the extension."',
     'Wait for the connection. When snapshot succeeds, say: "Connected. What do you want to change?" Wait for the answer.',
-    "Work through NIHILIST Bridge. Use the snapshot, then apply and save_preset. For broad changes, rebuild the UI with JS and replaceStyles using verified site APIs. Ask for missing API details. Keep the preset private unless the user asks to publish it. Test only if requested."
+    "Work through NIHILIST Bridge. Use the snapshot, then apply and save_preset. For targeted changes, keep the existing UI. For a full replacement, clear the original page UI, mount your own root, and build a client-rendered SPA from scratch, even if the original site uses SSR. Use preset JS, CSS, replaceStyles: true, and verified site APIs. Add client-side routing if needed. Use hash routes if the server doesn't serve the new paths. Ask for missing API details. Keep the preset private unless the user asks to publish it. Test only if requested."
   ] : [
     "Отвечай кратко. Прочитай README NIHILIST: " + README_URL,
     "Скачай готовый бинарь Bridge под свою платформу из " + BRIDGE_DOWNLOADS + ". " + BRIDGE_BINARIES,
     "На macOS/Linux сделай файл исполняемым через chmod +x. Подключи его абсолютный путь как команду MCP по stdio с аргументом --port " + port + ". Если порт занят, выбери свободный локальный.",
     "Когда Bridge запущен, скажи: «Бридж запущен, порт: [порт]. Нажми „Подключить MCP“ в расширении».",
     "Дождись подключения. После успешного snapshot скажи: «Подключение успешно. Что хочешь изменить?» Дождись ответа.",
-    "Работай через NIHILIST Bridge. Используй данные snapshot, затем apply и save_preset. Для больших задач замени интерфейс через JS и replaceStyles, используя подтверждённые API сайта. Уточняй недостающие сведения об API. Сохраняй пресет приватным, если пользователь не просил его опубликовать. Тестируй только по просьбе пользователя."
+    "Работай через NIHILIST Bridge. Используй данные snapshot, затем apply и save_preset. Для точечных правок сохрани текущий интерфейс. При полной замене очисти исходный интерфейс, смонтируй свой корневой элемент и собери CSR/SPA с нуля, даже если исходный сайт использует SSR. Используй JS, CSS, replaceStyles: true и подтверждённые API сайта. При необходимости добавь клиентский роутинг. Если сервер не обслуживает новые пути, используй hash-маршруты. Уточняй недостающие сведения об API. Сохраняй пресет приватным, если пользователь не просил его опубликовать. Тестируй только по просьбе пользователя."
   ];
   return lines.join("\n");
 }
