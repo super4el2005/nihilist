@@ -60,3 +60,8 @@ jobs:
           ssh-keyscan -H 37.140.195.120 >> ~/.ssh/known_hosts
           scp -i ~/.ssh/id_ed25519 marketplace root@37.140.195.120:/opt/nihilist/marketplace.new
           ssh -i ~/.ssh/id_ed25519 root@37.140.195.120 'mv /opt/nihilist/marketplace.new /opt/nihilist/marketplace && chmod 755 /opt/nihilist/marketplace && systemctl enable nihilist && systemctl restart nihilist && sleep 0.4 && curl -fsS http://127.0.0.1:8080/health'
+      - name: Install nginx site configuration
+        run: |
+          set -euo pipefail
+          scp -i ~/.ssh/id_ed25519 deploy/nginx-nihilist.conf root@37.140.195.120:/opt/nihilist/nginx-site.candidate
+          ssh -i ~/.ssh/id_ed25519 root@37.140.195.120 'bash -s -- /opt/nihilist/nginx-site.candidate' < deploy/update-nginx.sh
