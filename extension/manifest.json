@@ -19,7 +19,9 @@
   },
   "permissions": [
     "storage",
+    "unlimitedStorage",
     "offscreen",
+    "debugger",
     "tabs",
     "userScripts"
   ],

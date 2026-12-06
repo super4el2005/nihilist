@@ -1,24 +1,32 @@
 const DEV_LABELS = {
   ru: {
+    trafficPrompt: "Скопировать промпт для сбора трафика", presetPrompt: "Скопировать промпт для разработки пресета",
+    copied: "Промпт скопирован.", record: "Записать трафик", stop: "Остановить запись", download: "Скачать запись",
+    recordHelp: "Начните запись, перезагрузите вкладку для сбора стартовых ресурсов и пройдите сценарий. Файл может содержать личные данные и ключи доступа. Новая запись заменяет предыдущую.",
+    recording: "Идёт запись. Запросов", recorded: "Запросов в последней записи", stopBeforeExport: "Сначала остановите запись.",
     title: "Режим разработчика", file: "Выбрать JS-файл",
     name: "Название пресета", description: "Описание", public: "Опубликовать в маркете",
     updated: "JS-файл применён.", enable: "Включите «Разрешить пользовательские скрипты» в настройках расширения Chrome.",
     capture: "Снимок сайта", clearCover: "Убрать снимок", coverAlt: "Обложка пресета",
     captured: "Снимок добавлен к пресету.",
-    coverSize: "Пресет со снимком превышает 256 КБ. Уберите снимок или сократите JS-файл.",
-    invalidFile: "Выберите файл .js размером до 256 КБ.",
+    coverSize: "Не удалось сжать обложку.",
+    invalidFile: "Выберите файл .js.",
     invalidName: "Введите название пресета.",
     nameLimit: "До 24 символов", nameTooLong: "Название пресета должно быть не длиннее 24 символов.",
     targetClosed: "Целевая вкладка закрыта или открыла другой сайт."
   },
   en: {
+    trafficPrompt: "Copy traffic collection prompt", presetPrompt: "Copy preset development prompt",
+    copied: "Prompt copied.", record: "Record traffic", stop: "Stop recording", download: "Download capture",
+    recordHelp: "Start recording, reload the tab to capture startup resources, and perform the scenario. The file may contain private data and access credentials. Starting a new capture replaces the previous one.",
+    recording: "Recording. Requests", recorded: "Requests in last capture", stopBeforeExport: "Stop recording first.",
     title: "Developer mode", file: "Choose JS file",
     name: "Preset name", description: "Description", public: "Publish to Marketplace",
     updated: "JS file applied.", enable: "Turn on Allow User Scripts in the Chrome extension settings.",
     capture: "Capture site", clearCover: "Remove screenshot", coverAlt: "Preset cover",
     captured: "Screenshot added to the preset.",
-    coverSize: "The preset with its screenshot exceeds 256 KB. Remove the screenshot or shorten the JS file.",
-    invalidFile: "Choose a .js file up to 256 KB.",
+    coverSize: "Could not compress the cover image.",
+    invalidFile: "Choose a .js file.",
     invalidName: "Enter a preset name.",
     nameLimit: "Up to 24 characters", nameTooLong: "The preset name must be 24 characters or fewer.",
     targetClosed: "The target tab closed or navigated to a different site."
@@ -53,8 +61,17 @@ function paintDev() {
   $("dev-clear-cover").hidden = !screenshot;
   $("dev-cover").alt = devText("coverAlt");
   $("dev-cover").hidden = !screenshot;
-  for (const id of ["dev-file", "dev-save", "dev-capture", "dev-clear-cover"]) {
+  $("dev-traffic-prompt").textContent = devText("trafficPrompt");
+  $("dev-preset-prompt").textContent = devText("presetPrompt");
+  $("dev-record").textContent = devText(devState.recording ? "stop" : "record");
+  $("dev-export").textContent = devText("download");
+  const count = devState.recording || devState.hasLog
+    ? " " + devText(devState.recording ? "recording" : "recorded") + ": " + devState.count + "."
+    : "";
+  $("dev-record-help").textContent = devText("recordHelp") + count;
+  for (const id of ["dev-traffic-prompt", "dev-preset-prompt", "dev-record", "dev-export", "dev-file", "dev-save", "dev-capture", "dev-clear-cover"]) {
     $(id).disabled = !devTab || $(id).getAttribute("aria-busy") === "true" ||
+      (id === "dev-export" && (!devState.hasLog || devState.recording)) ||
       (id === "dev-save" && (!devState.file || $("dev-capture").getAttribute("aria-busy") === "true"));
   }
 }
@@ -104,7 +121,8 @@ async function initDev() {
     if (!active?.id || !/^https?:/.test(active.url || "")) throw new Error("previewError");
     const next = await devRequest("dev-attach", { tabId: active.id });
     if (!devMode) return;
-    devTab = { id: active.id, host: new URL(active.url).hostname, origin: new URL(active.url).origin };
+    const url = new URL(active.url);
+    devTab = { id: active.id, host: url.hostname, origin: url.origin, route: url.origin + url.pathname };
     setDevState(next);
     if (next.error) devError(new Error(next.error));
     clearInterval(devStateTimer);
@@ -166,6 +184,28 @@ async function selectHandle(handle) {
   }
   setDevState(await devRequest("dev-state"));
 }
+
+for (const kind of ["traffic", "preset"]) {
+  const button = $("dev-" + kind + "-prompt");
+  button.onclick = () => runAction(button, null, async () => {
+    await navigator.clipboard.writeText(DEV_PROMPTS[lang][kind](devTab.route));
+    status(devText("copied"));
+  }).finally(paintDev);
+}
+
+$("dev-record").onclick = () => runAction($("dev-record"), null, async () => {
+  setDevState(await devRequest("dev-record"));
+  status(devText(devState.recording ? "recording" : "recorded") + ": " + devState.count);
+}).finally(paintDev);
+
+$("dev-export").onclick = () => runAction($("dev-export"), null, async () => {
+  const result = await devRequest("dev-export");
+  if (!result?.url) throw new Error(result?.error || text("actionError"));
+  const link = document.createElement("a");
+  link.href = result.url;
+  link.download = "nihilist-traffic.json";
+  link.click();
+}).finally(paintDev);
 
 $("dev-file").onclick = () => runAction($("dev-file"), null, async () => {
   try {
@@ -266,10 +306,6 @@ $("dev-form").onsubmit = (event) => {
       public: $("dev-public").checked,
       cover_jpeg: screenshot?.split(",")[1]
     });
-    if (screenshot && new TextEncoder().encode(body).length > 256 * 1024) {
-      devError(new Error("coverSize"));
-      return;
-    }
     await api("/api/presets", {
       method: "POST",
       headers: { "content-type": "application/json", "x-nihilist": "1" },

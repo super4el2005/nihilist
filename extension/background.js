@@ -1,3 +1,5 @@
+importScripts("traffic-store.js", "traffic.js");
+
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message?.op !== "run-preset-script" || sender.id !== chrome.runtime.id ||
       sender.frameId !== 0 || !sender.documentId || !sender.tab?.id ||
@@ -26,7 +28,13 @@ const watchUrl = chrome.runtime.getURL("dev-watch.html");
 let dev;
 let pendingFile;
 let commands = Promise.resolve();
-const restoreDev = chrome.storage.session.get("devSession").then(({ devSession }) => { dev = devSession; });
+const restoreDev = chrome.storage.session.get("devSession").then(async ({ devSession }) => {
+  dev = devSession;
+  if (dev?.file && dev.file.code === undefined) {
+    const { devSource } = await chrome.storage.local.get("devSource");
+    if (devSource?.token === dev.file.token) dev.file.code = devSource.code;
+  }
+});
 
 function originOf(url) {
   try {
@@ -45,7 +53,9 @@ function serializeDev(action) {
 }
 
 function persistDev() {
-  return chrome.storage.session.set({ devSession: dev || null });
+  const file = dev?.file;
+  const devSession = file ? { ...dev, file: { name: file.name, token: file.token } } : dev;
+  return chrome.storage.session.set({ devSession: devSession || null });
 }
 
 function notifyDev(event, error) {
@@ -60,7 +70,9 @@ async function stopDev(reload = false) {
   const previous = dev;
   dev = undefined;
   pendingFile = undefined;
+  if (previous && isRecording(previous.tabId)) await stopTraffic();
   await chrome.storage.session.remove("devSession");
+  await chrome.storage.local.remove("devSource");
   await closeWatcher();
   if (reload && previous?.file) {
     const tab = await chrome.tabs.get(previous.tabId).catch(() => null);
@@ -75,7 +87,7 @@ async function verifyTarget(session) {
 }
 
 async function attachDev(tabId) {
-  const { devMode } = await chrome.storage.local.get(["devMode"]);
+  const { devMode } = await chrome.storage.local.get("devMode");
   if (!devMode) throw new Error("targetClosed");
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   const origin = originOf(tab?.pendingUrl || tab?.url);
@@ -87,7 +99,7 @@ async function attachDev(tabId) {
 }
 
 async function devState() {
-  return { file: dev.file?.name, error: dev.error };
+  return { file: dev.file?.name, error: dev.error, ...await trafficState(dev.tabId) };
 }
 
 async function updateSource(message) {
@@ -98,11 +110,14 @@ async function updateSource(message) {
   dev.file = { name: candidate?.name || previous.name, token: message.token, code: message.code };
   delete dev.error;
   try {
+    await chrome.storage.local.set({ devSource: { token: message.token, code: message.code } });
     await persistDev();
     await chrome.tabs.reload(tab.id);
     if (candidate) pendingFile = undefined;
   } catch (error) {
     dev.file = previous;
+    if (previous) await chrome.storage.local.set({ devSource: { token: previous.token, code: previous.code } });
+    else await chrome.storage.local.remove("devSource");
     await persistDev();
     throw error;
   }
@@ -130,6 +145,17 @@ async function handleDev(message) {
       await openOffscreen();
       pendingFile = { token: message.token, name: message.name };
       return;
+    case "dev-record":
+      if (isRecording(dev.tabId)) await stopTraffic();
+      else {
+        const tab = await verifyTarget(dev);
+        await startTraffic(tab.id, tab.url, (error) => notifyDev("error", error));
+      }
+      return devState();
+    case "dev-export":
+      if (isRecording(dev.tabId)) throw new Error("stopBeforeExport");
+      await openOffscreen();
+      return chrome.runtime.sendMessage({ op: "traffic-export" });
     case "dev-code": {
       if (!dev.file) throw new Error("targetClosed");
       const result = await chrome.runtime.sendMessage({ op: "dev-read-file", token: dev.file.token });
@@ -144,7 +170,7 @@ async function openOffscreen() {
   await chrome.offscreen.createDocument({
     url: "dev-watch.html",
     reasons: ["BLOBS"],
-    justification: "Read and watch the selected local JavaScript File."
+    justification: "Read the selected JavaScript File and create the local traffic export Blob."
   });
 }
 

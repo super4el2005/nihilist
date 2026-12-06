@@ -3,7 +3,7 @@ let watched;
 
 async function readFile(handle) {
   const file = await handle.getFile();
-  if (!/\.js$/i.test(file.name) || file.size > 256 * 1024) throw new Error("invalidFile");
+  if (!/\.js$/i.test(file.name)) throw new Error("invalidFile");
   return file.text();
 }
 
@@ -60,5 +60,15 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     (code) => respond({ ok: true, code }),
     (error) => respond({ ok: false, error: error.message })
   );
+  return true;
+});
+
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message?.op !== "traffic-export" || sender.id !== chrome.runtime.id || sender.tab) return false;
+  buildTrafficExport().then((blob) => {
+    const url = URL.createObjectURL(blob);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    respond({ url });
+  }, (error) => respond({ error: error.message }));
   return true;
 });

@@ -62,6 +62,15 @@
       <h1 id="dev-title"></h1>
       <p id="dev-target"></p>
       <div class="row dev-actions">
+        <button id="dev-traffic-prompt" type="button"></button>
+        <button id="dev-preset-prompt" type="button"></button>
+      </div>
+      <p id="dev-record-help"></p>
+      <div class="row">
+        <button id="dev-record" type="button"></button>
+        <button id="dev-export" type="button" disabled></button>
+      </div>
+      <div class="row">
         <button id="dev-file" type="button"></button>
       </div>
       <p id="dev-filename" hidden></p>
@@ -94,6 +103,7 @@
   </article>
 </template>
 <script src="popup.js" defer></script>
+<script src="dev-prompts.js" defer></script>
 <script src="dev.js" defer></script>
 </body>
 </html>

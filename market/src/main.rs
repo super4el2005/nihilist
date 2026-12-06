@@ -27,7 +27,6 @@ use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tower_http::timeout::TimeoutLayer;
 
-const MAX_PAYLOAD: usize = 256 * 1024;
 const MAX_COVER: usize = 36 * 1024;
 const MAX_PRESETS: i64 = 50;
 const MAX_PRESET_NAME: usize = 24;
@@ -241,17 +240,16 @@ async fn main() {
         .route("/auth/callback", get(callback))
         .route("/api/me", get(api_me))
         .route("/api/suggestions", get(suggestions))
-        .route("/api/presets", get(api_list).post(api_create))
-        .route("/api/presets/{id}", get(api_one).put(api_update).delete(api_delete))
+        .route("/api/presets", get(api_list).post(api_create).layer(DefaultBodyLimit::disable()))
+        .route("/api/presets/{id}", get(api_one).put(api_update).delete(api_delete).layer(DefaultBodyLimit::disable()))
         .route("/api/presets/{id}/cover", get(api_preset_cover))
         .route("/{lang}", get(catalog))
         .route("/{lang}/help", get(help_page))
-        .route("/{lang}/my", get(my_page).post(my_post))
+        .route("/{lang}/my", get(my_page).post(my_post).layer(DefaultBodyLimit::disable()))
         .route("/{lang}/preset/{id}", get(preset_page))
         .route("/{lang}/login", get(login))
         .route("/{lang}/theme", get(theme_set))
         .route("/{lang}/logout", post(logout))
-        .layer(DefaultBodyLimit::max(MAX_PAYLOAD))
         .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(8)))
         .layer(middleware::from_fn(cors))
         .with_state(app);
